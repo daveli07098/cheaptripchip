@@ -2,30 +2,39 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/services.dart' show Clipboard, HapticFeedback;
 import 'package:image_picker/image_picker.dart';
 
+import '../data/board_store.dart';
 import '../data/place_store.dart';
+import '../models/inbox.dart';
 import '../models/place.dart';
 import '../screens/place_detail_sheet.dart';
 import '../services/duplicate_matcher.dart';
 import '../services/geocoding_service.dart';
 import '../services/image_prep.dart';
+import '../services/import_service.dart';
 import '../services/place_extractor.dart';
+import '../theme/tokens.dart';
+import '../utils/plural.dart';
 import 'accessible_emoji.dart';
+import 'place_card.dart';
+import 'save_to_picker.dart';
 import 'show_snack.dart';
 
 /// What the user chose in the "Already saved" dialog.
 enum DuplicateChoice { open, merge, saveAnyway }
 
-/// The "Add a find" sheet: paste a link or caption (or pick a screenshot) →
+/// The "Add a place" sheet: paste a link or caption (or pick a screenshot) →
 /// AI extraction → geocode → saved to the store and shown on the
-/// map/feed.
+/// map/feed. New places land in the Inbox unless "Save to" picks a folder.
 ///
 /// A post listing several places shows a checklist (all ticked) first; a
 /// low-confidence or ambiguous place asks "Which one?" before it is saved;
-/// a place that is already saved offers open / merge / save anyway. A
-/// single confident new place saves straight away and opens its page.
+/// a place that is already saved offers open / merge / save anyway. Saving
+/// shows "Saved to …" in the sheet with Add another / Done / Open details.
+/// The link field is filled only from [initialText] — the clipboard is read
+/// only when the user taps Paste.
 class AddFindSheet extends StatefulWidget {
   const AddFindSheet({
     super.key,
@@ -63,10 +72,16 @@ class _AddFindSheetState extends State<AddFindSheet> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.initialText,
   );
+  final FocusNode _linkFocus = FocusNode();
   late final PlaceExtractor _extractor = widget.extractor ?? PlaceExtractor();
   bool _busy = false;
-  String _busyLabel = 'Extracting…';
+  String _busyLabel = _readingPost;
   String? _error;
+
+  static const _readingPost = 'Reading the post…';
+
+  /// Where saved places go: the Inbox unless the user picks a folder.
+  ImportDestination _destination = ImportDestination.inbox;
 
   /// The caption couldn't be read (IG login wall, private post) — offer the
   /// screenshot route instead.
@@ -75,6 +90,11 @@ class _AddFindSheetState extends State<AddFindSheet> {
   /// Multi-place review: the extraction and which rows are ticked.
   ExtractionResult? _review;
   final Set<int> _checked = {};
+
+  /// Success state: what was just saved, and where it went.
+  List<Place>? _saved;
+  int _merged = 0;
+  ({String emoji, String name})? _savedTo;
 
   @override
   void initState() {
@@ -94,6 +114,7 @@ class _AddFindSheetState extends State<AddFindSheet> {
   @override
   void dispose() {
     _controller.dispose();
+    _linkFocus.dispose();
     // An injected extractor belongs to the caller.
     if (widget.extractor == null) _extractor.dispose();
     super.dispose();
@@ -102,7 +123,58 @@ class _AddFindSheetState extends State<AddFindSheet> {
   Future<void> _extract() async {
     final input = _controller.text.trim();
     if (input.isEmpty) return;
-    await _run('Extracting…', () => _extractor.extractAll(input));
+    await _run(_readingPost, () => _extractor.extractAll(input));
+  }
+
+  /// Fills the field from the clipboard — only ever on a tap, so iOS's paste
+  /// banner / the web permission prompt appear when the user asked for it.
+  Future<void> _paste() async {
+    String? text;
+    try {
+      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    } catch (e) {
+      debugPrint('clipboard read failed: $e');
+    }
+    if (!mounted) return;
+    final pasted = text?.trim() ?? '';
+    if (pasted.isEmpty) {
+      showSnack(context, 'Nothing to paste — copy a link first.');
+      return;
+    }
+    setState(() {
+      _controller.text = pasted;
+      _error = null;
+    });
+  }
+
+  Future<void> _changeDestination() async {
+    final picked = await pickSaveDestination(context, current: _destination);
+    if (picked != null && mounted) setState(() => _destination = picked);
+  }
+
+  void _addAnother() {
+    setState(() {
+      _saved = null;
+      _merged = 0;
+      _savedTo = null;
+      _review = null;
+      _checked.clear();
+      _error = null;
+      _offerScreenshot = false;
+      _controller.clear();
+    });
+  }
+
+  void _openDetails(Place place) {
+    Navigator.pop(context);
+    PlaceDetailSheet.show(context, place);
+  }
+
+  void _importList() {
+    final open = widget.onImportList;
+    if (open == null) return;
+    Navigator.pop(context);
+    open();
   }
 
   Future<void> _pickScreenshot() async {
@@ -177,8 +249,10 @@ class _AddFindSheetState extends State<AddFindSheet> {
   }
 
   /// Saves [indices] of [result]: confirms each low-confidence pick, checks
-  /// each against saved places, then closes the sheet and opens the place
-  /// (one) or reports the count (several).
+  /// each against saved places, files new ones into the chosen destination,
+  /// then shows the "Saved to …" state — or, when only already-saved places
+  /// were hit, closes the sheet and opens the place (one) / reports the
+  /// merge count (several).
   Future<void> _save(ExtractionResult result, List<int> indices) async {
     final store = PlaceStore.instance;
     final toSave = <Place>[];
@@ -222,10 +296,17 @@ class _AddFindSheetState extends State<AddFindSheet> {
     if (!mounted) return;
 
     if (toSave.length == 1) {
-      store.add(toSave.first);
+      await store.add(toSave.first);
     } else if (toSave.length > 1) {
-      store.addAll(toSave);
+      await store.addAll(toSave);
     }
+    final destination = _destination;
+    if (toSave.isNotEmpty && destination is ImportToFolder) {
+      await BoardStore.instance.addPlacesToBoard(destination.boardId, [
+        for (final p in toSave) p.id,
+      ]);
+    }
+    if (!mounted) return;
 
     if (toSave.isEmpty && toOpen == null) {
       // Nothing confirmed — stay on the sheet so the user can try again.
@@ -233,11 +314,19 @@ class _AddFindSheetState extends State<AddFindSheet> {
       return;
     }
     if (toSave.isNotEmpty || merged > 0) HapticFeedback.lightImpact();
+
+    if (toSave.isNotEmpty) {
+      setState(() {
+        _saved = toSave;
+        _merged = merged;
+        // A folder deleted in the meantime reads as the Inbox it fell to.
+        _savedTo = describeDestination(destination);
+      });
+      return;
+    }
     final messenger = ScaffoldMessenger.maybeOf(context);
     Navigator.pop(context);
-    if (toSave.length == 1 && merged == 0) {
-      PlaceDetailSheet.show(context, toSave.first);
-    } else if (toSave.isEmpty && merged <= 1) {
+    if (merged <= 1) {
       if (merged == 1) {
         messenger?.showSnackBar(
           SnackBar(content: Text('Added this post to “${toOpen!.name}”')),
@@ -245,12 +334,9 @@ class _AddFindSheetState extends State<AddFindSheet> {
       }
       PlaceDetailSheet.show(context, toOpen!);
     } else {
-      final parts = [
-        if (toSave.isNotEmpty)
-          'Saved ${toSave.length} find${toSave.length == 1 ? '' : 's'}',
-        if (merged > 0) 'merged $merged into saved places',
-      ];
-      messenger?.showSnackBar(SnackBar(content: Text(parts.join(', '))));
+      messenger?.showSnackBar(
+        SnackBar(content: Text('Merged $merged into saved places')),
+      );
     }
   }
 
@@ -267,7 +353,12 @@ class _AddFindSheetState extends State<AddFindSheet> {
         title: const Text('Which one?'),
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.xl,
+              0,
+              AppSpace.xl,
+              AppSpace.sm,
+            ),
             child: Text(
               item.geocodeAmbiguous
                   ? '“${base.name}” matches more than one place.'
@@ -294,7 +385,7 @@ class _AddFindSheetState extends State<AddFindSheet> {
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context),
             child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
+              padding: EdgeInsets.symmetric(vertical: AppSpace.sm),
               child: Text('None of these — skip'),
             ),
           ),
@@ -334,22 +425,18 @@ class _AddFindSheetState extends State<AddFindSheet> {
             label: category.labelEn,
             fontSize: 20,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpace.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
+                Text(title, style: Theme.of(context).textTheme.titleSmall),
                 if (subtitle.isNotEmpty)
                   Text(
                     subtitle,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -368,7 +455,7 @@ class _AddFindSheetState extends State<AddFindSheet> {
           title: const Text('Already saved'),
           content: Text(
             '“${existing.name}” (${existing.areaDisplay}) is already in your '
-            'finds. Merge adds this post to it as a note.',
+            'places. Merge adds this post to it as a note.',
           ),
           actions: [
             TextButton(
@@ -400,151 +487,294 @@ class _AddFindSheetState extends State<AddFindSheet> {
   @override
   Widget build(BuildContext context) {
     final review = _review;
+    final saved = _saved;
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: review == null ? _buildInput(context) : _buildReview(review),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.xl - AppSpace.xs,
+          AppSpace.sm,
+          AppSpace.xl - AppSpace.xs,
+          AppSpace.xl - AppSpace.xs,
+        ),
+        child: saved != null
+            ? _buildSaved(context, saved)
+            : review == null
+            ? _buildInput(context)
+            : _buildReview(review),
+      ),
+    );
+  }
+
+  /// Progress while extracting / saving: the label and a bar.
+  Widget _progress(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(_busyLabel, style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: AppSpace.sm),
+      const LinearProgressIndicator(),
+    ],
+  );
+
+  Widget _errorText(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      _error!,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.error,
       ),
     );
   }
 
   Widget _buildInput(BuildContext context) {
-    final muted = Theme.of(
-      context,
-    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.65);
+    final theme = Theme.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Add a find',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 6),
+        Text('Add a place', style: theme.textTheme.titleLarge),
+        const SizedBox(height: AppSpace.xs),
         Text(
-          'Paste an Instagram/TikTok link (and its caption for best results), '
-          'or add a screenshot. AI extracts the places, we map them and '
-          'write a summary.',
-          style: TextStyle(color: muted, height: 1.4),
+          'Paste a post, share one from Instagram or TikTok, or add a '
+          'screenshot.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpace.lg),
         TextField(
           controller: _controller,
+          focusNode: _linkFocus,
           maxLines: 4,
           minLines: 2,
           enabled: !_busy,
           decoration: const InputDecoration(
-            hintText:
-                'https://instagram.com/reel/...\n\nPaste the caption here too',
+            hintText: 'Paste a link, plus its caption for best results',
             alignLabelWithHint: true,
           ),
         ),
-        if (_error != null) ...[
-          const SizedBox(height: 10),
-          Text(
-            _error!,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.error,
-              fontSize: 13,
-            ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _busy ? null : _paste,
+            icon: const Icon(Icons.content_paste_rounded),
+            label: const Text('Paste'),
+            style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
           ),
+        ),
+        const SizedBox(height: AppSpace.xs),
+        SaveToRow(
+          destination: _destination,
+          onChange: _busy ? null : _changeDestination,
+        ),
+        if (_busy) ...[const SizedBox(height: AppSpace.lg), _progress(context)],
+        if (_error != null) ...[
+          const SizedBox(height: AppSpace.md),
+          _errorText(context),
           if (_offerScreenshot) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
             OutlinedButton.icon(
               onPressed: _busy ? null : _pickScreenshot,
-              icon: const Icon(Icons.screenshot_outlined, size: 18),
+              icon: const Icon(Icons.screenshot_outlined),
               label: const Text('Use a screenshot instead'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
             ),
           ],
         ],
-        const SizedBox(height: 16),
-        FilledButton.icon(
+        const SizedBox(height: AppSpace.lg),
+        FilledButton(
           onPressed: _busy ? null : _extract,
-          icon: _busy
-              ? _busyIcon(context)
-              : const Icon(Icons.auto_awesome, size: 18),
-          label: Text(_busy ? _busyLabel : 'Extract & save'),
           style: FilledButton.styleFrom(
-            minimumSize: const Size(double.infinity, 48),
+            minimumSize: const Size(double.infinity, 52),
           ),
+          child: const Text('Save place'),
         ),
-        const SizedBox(height: 8),
-        TextButton.icon(
-          onPressed: _busy ? null : _pickScreenshot,
-          icon: const Icon(Icons.image_outlined, size: 18),
-          label: const Text('Add from screenshot'),
-          style: TextButton.styleFrom(
-            minimumSize: const Size(double.infinity, 44),
+        const SizedBox(height: AppSpace.lg),
+        Row(
+          children: [
+            Expanded(
+              child: _WayButton(
+                icon: Icons.link,
+                label: 'Paste a link',
+                onTap: _busy ? null : _linkFocus.requestFocus,
+              ),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: _WayButton(
+                icon: Icons.image_outlined,
+                label: 'Screenshot',
+                onTap: _busy ? null : _pickScreenshot,
+              ),
+            ),
+            if (widget.onImportList != null) ...[
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: _WayButton(
+                  icon: Icons.file_download_outlined,
+                  label: 'Import a list',
+                  onTap: _busy ? null : _importList,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: AppSpace.md),
+        Text(
+          'Tip: in Instagram or TikTok, tap Share → cheaptripchip to send '
+          'a post straight here.',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ],
     );
   }
 
+  /// "✓ Saved to 📥 Inbox", the saved place(s), and what to do next.
+  Widget _buildSaved(BuildContext context, List<Place> saved) {
+    final theme = Theme.of(context);
+    final to = _savedTo ?? describeDestination(ImportDestination.inbox);
+    const shown = 3;
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.check_circle,
+              color: AppColors.of(context).success,
+              semanticLabel: 'Saved',
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Text('Saved to', style: theme.textTheme.titleMedium),
+            const SizedBox(width: AppSpace.sm),
+            AccessibleEmoji(
+              emoji: to.emoji,
+              label: to.name == kInboxName ? 'Inbox' : 'Folder',
+              fontSize: 18,
+            ),
+            const SizedBox(width: AppSpace.xs),
+            Flexible(
+              child: Text(
+                to.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.md),
+        if (saved.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpace.sm),
+            child: Text(plural(saved.length, 'place'), style: muted),
+          ),
+        for (final place in saved.take(shown))
+          Card(
+            margin: const EdgeInsets.only(bottom: AppSpace.sm),
+            child: PlaceCard(place: place, trailing: const SizedBox.shrink()),
+          ),
+        if (saved.length > shown)
+          Text('+ ${saved.length - shown} more', style: muted),
+        if (_merged > 0)
+          Text('Merged $_merged into saved places.', style: muted),
+        const SizedBox(height: AppSpace.md),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _addAnother,
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+                child: const Text('Add another'),
+              ),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+                child: const Text('Done'),
+              ),
+            ),
+          ],
+        ),
+        if (saved.length == 1)
+          TextButton(
+            onPressed: () => _openDetails(saved.first),
+            style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+            child: const Text('Open details'),
+          ),
+      ],
+    );
+  }
+
   Widget _buildReview(ExtractionResult review) {
+    final theme = Theme.of(context);
     final count = _checked.length;
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.5;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.4;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           '${review.places.length} places in this post',
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          style: theme.textTheme.titleLarge,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpace.xs),
         Text(
           'Untick any you don’t want to save.',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 8),
-        Flexible(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxHeight),
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: review.places.length,
-              itemBuilder: (context, i) {
-                final item = review.places[i];
-                final p = item.place;
-                return CheckboxListTile(
-                  value: _checked.contains(i),
-                  onChanged: _busy
-                      ? null
-                      : (v) => setState(
-                          () =>
-                              v == true ? _checked.add(i) : _checked.remove(i),
-                        ),
-                  secondary: AccessibleEmoji(
-                    emoji: p.category.emoji,
-                    label: p.category.labelEn,
-                    fontSize: 22,
-                  ),
-                  title: Text(p.name),
-                  subtitle: Text(
-                    item.needsConfirmation
-                        ? '${p.areaDisplay} · not sure — you’ll pick'
-                        : p.areaDisplay,
-                  ),
-                  contentPadding: EdgeInsets.zero,
-                );
-              },
-            ),
+        const SizedBox(height: AppSpace.sm),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: review.places.length,
+            itemBuilder: (context, i) {
+              final item = review.places[i];
+              final p = item.place;
+              return CheckboxListTile(
+                value: _checked.contains(i),
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(
+                        () => v == true ? _checked.add(i) : _checked.remove(i),
+                      ),
+                secondary: AccessibleEmoji(
+                  emoji: p.category.emoji,
+                  label: p.category.labelEn,
+                  fontSize: 22,
+                ),
+                title: Text(p.name),
+                subtitle: Text(
+                  item.needsConfirmation
+                      ? '${p.areaDisplay} · not sure — you’ll pick'
+                      : p.areaDisplay,
+                ),
+                contentPadding: EdgeInsets.zero,
+              );
+            },
           ),
         ),
+        const SizedBox(height: AppSpace.sm),
+        SaveToRow(
+          destination: _destination,
+          onChange: _busy ? null : _changeDestination,
+        ),
+        if (_busy) ...[const SizedBox(height: AppSpace.md), _progress(context)],
         if (_error != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            _error!,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.error,
-              fontSize: 13,
-            ),
-          ),
+          const SizedBox(height: AppSpace.sm),
+          _errorText(context),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpace.md),
         FilledButton.icon(
           onPressed: _busy || count == 0
               ? null
@@ -562,22 +792,58 @@ class _AddFindSheetState extends State<AddFindSheet> {
                 },
           icon: _busy
               ? _busyIcon(context)
-              : const Icon(Icons.bookmark_add_outlined, size: 18),
-          label: Text(
-            _busy ? _busyLabel : 'Save $count find${count == 1 ? '' : 's'}',
-          ),
+              : const Icon(Icons.bookmark_add_outlined),
+          label: Text('Save ${plural(count, 'place')}'),
           style: FilledButton.styleFrom(
-            minimumSize: const Size(double.infinity, 48),
+            minimumSize: const Size(double.infinity, 52),
           ),
         ),
         TextButton(
           onPressed: _busy ? null : () => setState(() => _review = null),
           style: TextButton.styleFrom(
-            minimumSize: const Size(double.infinity, 44),
+            minimumSize: const Size(double.infinity, 48),
           ),
           child: const Text('Back'),
         ),
       ],
+    );
+  }
+}
+
+/// One of the "ways to add" tiles under the Save button: icon over label.
+class _WayButton extends StatelessWidget {
+  const _WayButton({required this.icon, required this.label, this.onTap});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 72),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xs,
+          vertical: AppSpace.sm,
+        ),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon),
+          const SizedBox(height: AppSpace.xs),
+          Text(
+            label,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.labelMedium,
+          ),
+        ],
+      ),
     );
   }
 }

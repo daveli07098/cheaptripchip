@@ -71,7 +71,7 @@ void main() {
     final result = await ImportService.importMyMaps(
       map,
       folders: map.folders,
-      boardName: '  ',
+      destination: const ImportToNewFolder('  '),
     );
     await Future<void>.delayed(Duration.zero);
 
@@ -82,7 +82,12 @@ void main() {
     expect(PlaceStore.instance.places.value.length, before + 7);
 
     final board = result.board;
-    expect(board.name, 'temp', reason: 'blank name falls back to default');
+    expect(
+      board.name,
+      isNot('temp'),
+      reason: 'a blank folder name falls back to the map title, never "temp"',
+    );
+    expect(board.name, ImportService.myMapsFolderName(map));
     expect(board.emoji, '🗺️');
     expect(board.sections.map((s) => s.title), ['Food', 'Hotel', '景點', 'temp']);
     expect(board.sections.map((s) => s.placeIds.length), [4, 1, 1, 3]);
@@ -105,6 +110,7 @@ void main() {
       map,
       folders: [map.folders.last],
       skipAreaLabels: false,
+      destination: const ImportToNewFolder(''),
     );
     expect(result.board.sections.single.placeIds.length, 4);
     final label = PlaceStore.instance.places.value.firstWhere(
@@ -117,11 +123,25 @@ void main() {
     final result = await ImportService.importMyMaps(
       map,
       folders: [map.folders[1]],
-      boardName: 'Tokyo',
+      destination: const ImportToNewFolder('Tokyo'),
     );
     expect(result.board.name, 'Tokyo');
     expect(result.board.sections.single.title, 'Hotel');
     expect(result.added, 1);
+  });
+
+  test('importMyMaps defaults to the Inbox: places added, no board', () async {
+    final boards = BoardStore.instance.boards.value.length;
+    final before = PlaceStore.instance.places.value.length;
+    final result = await ImportService.importMyMaps(
+      map,
+      folders: [map.folders[1]],
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(result.toInbox, isTrue);
+    expect(result.added, 1);
+    expect(BoardStore.instance.boards.value.length, boards);
+    expect(PlaceStore.instance.places.value.length, before + 1);
   });
 
   test('importSections drops empty sections', () async {
