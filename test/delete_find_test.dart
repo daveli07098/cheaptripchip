@@ -7,6 +7,7 @@ import 'package:cheaptripchip/data/mock_data.dart';
 import 'package:cheaptripchip/data/photo_store.dart';
 import 'package:cheaptripchip/data/place_store.dart';
 import 'package:cheaptripchip/models/place.dart';
+import 'package:cheaptripchip/screens/feed_screen.dart';
 import 'package:cheaptripchip/screens/home_shell.dart';
 import 'package:cheaptripchip/widgets/place_card.dart';
 import 'package:flutter/material.dart';
@@ -46,19 +47,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // The Saved list is no longer a tab (it becomes the "All places" page
+  // opened from Folders), so its swipe/tap behaviour is tested on the screen.
+  Future<void> pumpFeed(WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: FeedScreen()));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> openTab(WidgetTester tester, String label) async {
-    await tester.tap(find.widgetWithText(NavigationDestination, label));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BottomAppBar),
+        matching: find.text(label),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
   Finder card(String name) => find.widgetWithText(PlaceCard, name);
 
-  group('Saved tab swipe', () {
+  group('All places swipe', () {
     testWidgets('deletes the find off Saved and its boards; UNDO restores', (
       tester,
     ) async {
-      await pumpShell(tester);
-      await openTab(tester, 'Saved');
+      await pumpFeed(tester);
 
       await tester.drag(card(gogo.name), const Offset(-600, 0));
       await tester.pumpAndSettle();
@@ -80,8 +92,7 @@ void main() {
       tester,
     ) async {
       await PhotoStore.instance.setPhoto(gogo.id, Uint8List.fromList([1, 2]));
-      await pumpShell(tester);
-      await openTab(tester, 'Saved');
+      await pumpFeed(tester);
 
       await tester.drag(card(gogo.name), const Offset(-600, 0));
       await tester.pumpAndSettle();
@@ -96,8 +107,7 @@ void main() {
 
     testWidgets('UNDO keeps the photo', (tester) async {
       await PhotoStore.instance.setPhoto(gogo.id, Uint8List.fromList([1, 2]));
-      await pumpShell(tester);
-      await openTab(tester, 'Saved');
+      await pumpFeed(tester);
 
       await tester.drag(card(gogo.name), const Offset(-600, 0));
       await tester.pumpAndSettle();
@@ -115,7 +125,7 @@ void main() {
   ) async {
     await PlaceStore.instance.add(_fresh);
     await pumpShell(tester);
-    await openTab(tester, 'Boards');
+    await openTab(tester, 'Folders');
     await tester.tap(find.text('Inbox'));
     await tester.pumpAndSettle();
 
@@ -142,7 +152,7 @@ void main() {
     tester,
   ) async {
     await pumpShell(tester);
-    await openTab(tester, 'Boards');
+    await openTab(tester, 'Folders');
     await tester.tap(find.text('Coffee & Quiet'));
     await tester.pumpAndSettle();
 
@@ -158,8 +168,7 @@ void main() {
   testWidgets('place page "Delete find" confirms, closes and offers UNDO', (
     tester,
   ) async {
-    await pumpShell(tester);
-    await openTab(tester, 'Saved');
+    await pumpFeed(tester);
     await tester.tap(card(gogo.name));
     await tester.pumpAndSettle();
 

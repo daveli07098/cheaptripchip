@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../data/place_store.dart';
 import '../services/auth_service.dart';
-import '../theme/app_theme.dart';
 import '../theme/theme_controller.dart';
+import '../theme/tokens.dart';
 import '../widgets/app_version_label.dart';
 import '../widgets/onboarding_sheet.dart';
 import '../widgets/user_avatar.dart';
 
 /// Modal bottom sheet with the three [AuthService] states: Firebase not
 /// configured, signed out, and signed in — plus, in every state, the app's
-/// Appearance (theme) setting and "How it works". See [_AccountSheetBody].
+/// settings: Appearance (theme), "Re-scan food types", "How it works" and
+/// the build version. See [_AccountSheetBody].
 Future<void> showAccountSheet(BuildContext context) {
   // Captured from the *caller's* context, before the sheet exists, so the
   // sign-in error SnackBar still has a valid ScaffoldMessenger to show on
@@ -17,12 +19,9 @@ Future<void> showAccountSheet(BuildContext context) {
   final messenger = ScaffoldMessenger.of(context);
   return showModalBottomSheet(
     context: context,
-    // Taller than the default 9/16 cap when needed; the body scrolls.
+    // Taller than the default 9/16 cap when needed; the body scrolls. The
+    // theme's bottom sheet style supplies the shape and the drag handle.
     isScrollControlled: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder: (context) => _AccountSheetBody(messenger: messenger),
   );
 }
@@ -30,7 +29,7 @@ Future<void> showAccountSheet(BuildContext context) {
 /// Shown in every auth state, so a guest knows before signing in that their
 /// finds won't follow them into the account (see CLAUDE.md, guest mode).
 const kGuestFindsCaveat =
-    "Guest finds stay on this device and aren't uploaded when you sign in.";
+    "Guest places stay on this device and aren't uploaded when you sign in.";
 
 /// The name an account's avatar initial comes from (the sheet's header and
 /// AccountButton): the display name, else the email, else empty (→ "?").
@@ -79,7 +78,12 @@ class _AccountSheetBodyState extends State<_AccountSheetBody> {
   Widget build(BuildContext context) {
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.lg,
+          AppSpace.sm,
+          AppSpace.lg,
+          AppSpace.xl,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,19 +98,45 @@ class _AccountSheetBodyState extends State<_AccountSheetBody> {
                 return _signedIn(context, user);
               },
             ),
-            const Divider(height: 32),
+            const Divider(height: AppSpace.xxl),
             const _AppearancePicker(),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.lg),
+            const _SectionTitle('Settings'),
+            // Manual trigger for the rescan that also runs automatically
+            // after a detection-keyword update (restaurant_type_rescan.dart).
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.manage_search),
+              title: const Text('Re-scan food types'),
+              onTap: _rescanFoodTypes,
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.help_outline),
               title: const Text('How it works'),
               onTap: _showHowItWorks,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
             // Which build is installed — for checking a device has the latest.
             const AppVersionLabel(),
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _rescanFoodTypes() async {
+    // Captured before the await so the result still shows if the sheet is
+    // closed mid-scan.
+    final messenger = widget.messenger;
+    final changed = await PlaceStore.instance.rescanRestaurantTypes();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          changed == 0
+              ? 'Food types are up to date'
+              : 'Updated the food type of $changed '
+                    '${changed == 1 ? 'place' : 'places'}',
         ),
       ),
     );
@@ -122,12 +152,8 @@ class _AccountSheetBodyState extends State<_AccountSheetBody> {
 
   Widget _caveat(BuildContext context) => Text(
     kGuestFindsCaveat,
-    style: TextStyle(
-      color: Theme.of(
-        context,
-      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
-      fontSize: 12.5,
-      height: 1.4,
+    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
     ),
   );
 
@@ -136,17 +162,17 @@ class _AccountSheetBodyState extends State<_AccountSheetBody> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           "Sign in isn't set up yet",
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          style: Theme.of(context).textTheme.titleMedium,
         ),
-        const SizedBox(height: 6),
-        const Text(
+        const SizedBox(height: AppSpace.xs),
+        Text(
           "Firebase isn't configured in this build. "
           'See docs/firebase-setup.md.',
-          style: TextStyle(height: 1.4),
+          style: Theme.of(context).textTheme.bodyMedium,
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpace.md),
         _caveat(context),
       ],
     );
@@ -173,21 +199,17 @@ class _AccountSheetBodyState extends State<_AccountSheetBody> {
               : const Icon(Icons.login, size: 18),
           label: Text(_busy ? 'Signing in…' : 'Sign in with Google'),
           style: FilledButton.styleFrom(
-            backgroundColor: AppTheme.coral,
             minimumSize: const Size(double.infinity, 48),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpace.md),
         Text(
-          'Sync your finds and boards across devices.',
-          style: TextStyle(
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
-            height: 1.4,
+          'Sync your places and folders across devices.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpace.xs),
         // Said before sign-in, not just after: signing in starts an empty
         // account rather than uploading what's saved here.
         _caveat(context),
@@ -208,25 +230,21 @@ class _AccountSheetBodyState extends State<_AccountSheetBody> {
               name: accountNameOf(user),
               radius: 24,
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: AppSpace.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     user.displayName ?? 'Google account',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                   if (user.email != null) ...[
-                    const SizedBox(height: 2),
+                    const SizedBox(height: AppSpace.xs / 2),
                     Text(
                       user.email!,
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
-                        fontSize: 13,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -235,7 +253,7 @@ class _AccountSheetBodyState extends State<_AccountSheetBody> {
             ),
           ],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: AppSpace.lg),
         // Same as the sign-in button above — no extra Semantics wrapper.
         OutlinedButton(
           onPressed: _busy ? null : _signOut,
@@ -255,9 +273,32 @@ class _AccountSheetBodyState extends State<_AccountSheetBody> {
                 )
               : const Text('Sign out'),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpace.md),
         _caveat(context),
       ],
+    );
+  }
+}
+
+/// Small section heading inside the sheet ("Appearance", "Settings").
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.xs),
+      child: Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -272,16 +313,8 @@ class _AppearancePicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            'Appearance',
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
+        const _SectionTitle('Appearance'),
+        const SizedBox(height: AppSpace.xs),
         ValueListenableBuilder<ThemeMode>(
           valueListenable: ThemeController.instance,
           builder: (context, mode, _) => SizedBox(

@@ -4,18 +4,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cheaptripchip/main.dart';
 
 void main() {
-  testWidgets('App boots into the map shell with bottom nav', (
+  testWidgets('App boots into the map shell with two tabs and a centre add', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const CheapTripChipApp());
     await tester.pump();
 
-    // The three-tab navigation triad should be present.
-    expect(find.widgetWithText(NavigationDestination, 'Map'), findsOneWidget);
-    expect(find.text('Saved'), findsOneWidget);
-    expect(find.text('Boards'), findsOneWidget);
+    // Two destinations around the centre ＋.
+    final bar = find.byType(BottomAppBar);
+    expect(
+      find.descendant(of: bar, matching: find.text('Map')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: bar, matching: find.text('Folders')),
+      findsOneWidget,
+    );
+    expect(find.text('Saved'), findsNothing);
+    expect(find.text('Boards'), findsNothing);
 
-    // The primary "Add a find" action is visible.
-    expect(find.text('Add a find'), findsOneWidget);
+    // The primary add action is the centre ＋.
+    expect(find.byTooltip('Add a place'), findsOneWidget);
   });
 }

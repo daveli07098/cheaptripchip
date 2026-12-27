@@ -2,23 +2,22 @@ import 'package:flutter/material.dart';
 
 import '../data/map_filter.dart';
 import '../data/place_filter_controller.dart';
-import '../data/place_store.dart';
 import '../models/place.dart';
 import '../services/area_resolver.dart';
 import '../theme/app_theme.dart';
 import 'accessible_emoji.dart';
 import 'filter_chips.dart';
 
-/// The Filters drawer, shared by the map and the Saved tab (both edit the
+/// The Filters drawer for the map and the "All places" list (both edit the
 /// same [PlaceFilterController]). Sections, top to bottom: Favourites,
 /// Categories ("All" plus every category present, with counts; the
 /// Restaurant row expands to cuisine sub-types — see
-/// [_RestaurantCategoryTile]), then two collapsible sections, Boards
+/// [_RestaurantCategoryTile]), then two collapsible sections, Folders
 /// (multi-select toggles that keep the drawer open) and Areas (country →
-/// city → district, each level A–Z and collapsible), and Settings (food-type
-/// rescan; the theme lives in the account sheet) at the bottom.
+/// city → district, each level A–Z and collapsible). Filters only: settings
+/// (theme, food-type rescan) live in the account sheet.
 ///
-/// Single-choice picks apply, call [onPicked] and close the drawer; board
+/// Single-choice picks apply, call [onPicked] and close the drawer; folder
 /// toggles call [onBoardsChanged] and keep it open. Screen-specific
 /// follow-ups (the map's camera fit) hang off those callbacks.
 class FilterDrawer extends StatelessWidget {
@@ -42,7 +41,7 @@ class FilterDrawer extends StatelessWidget {
   /// there), false for favourites/category picks.
   final void Function({required bool always})? onPicked;
 
-  /// After a board toggle (the drawer stays open).
+  /// After a folder toggle (the drawer stays open).
   final VoidCallback? onBoardsChanged;
 
   void _pick(BuildContext context, VoidCallback change, {bool always = false}) {
@@ -69,7 +68,7 @@ class FilterDrawer extends StatelessWidget {
     final selectedBoards = filter.boards;
     final total = index.all.length;
     final areas = index.areas;
-    // Boards with places on the map, plus any still picked (so it can be
+    // Folders with places on the map, plus any still picked (so it can be
     // unticked even after its places are gone).
     final boards = [
       for (final board in boardIndex.boards)
@@ -92,7 +91,12 @@ class FilterDrawer extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl,
+                AppSpace.md,
+                AppSpace.xl,
+                AppSpace.xs,
+              ),
               child: Text(
                 'Filters',
                 style: Theme.of(context).textTheme.titleLarge,
@@ -159,14 +163,14 @@ class FilterDrawer extends StatelessWidget {
             if (boards.isNotEmpty) ...[
               const Divider(height: 24),
               _SectionHeader(
-                title: 'Boards',
+                title: 'Folders',
                 expanded: filters.boardsExpanded,
                 onToggle: filters.toggleBoardsExpanded,
               ),
               if (filters.boardsExpanded) ...[
                 _CategoryTile(
-                  leading: const Icon(Icons.dashboard_outlined),
-                  label: 'All boards',
+                  leading: const Icon(Icons.folder_outlined),
+                  label: 'All folders',
                   count: total,
                   color: AppTheme.coral,
                   selected: selectedBoards.isEmpty,
@@ -225,34 +229,6 @@ class FilterDrawer extends StatelessWidget {
                   onTap: () => onSelectArea('', null),
                 ),
             ],
-            const Divider(height: 24),
-            const _SectionLabel('Settings'),
-            // Manual trigger for the rescan that also runs automatically
-            // after a detection-keyword update (restaurant_type_rescan.dart).
-            ListTile(
-              leading: const Icon(Icons.manage_search),
-              title: const Text('Re-scan food types'),
-              onTap: () async {
-                // Captured before the await so the result still shows if
-                // the drawer is closed mid-scan.
-                final messenger = ScaffoldMessenger.of(context);
-                final changed = await PlaceStore.instance
-                    .rescanRestaurantTypes();
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      changed == 0
-                          ? 'Food types are up to date'
-                          : 'Updated the food type of $changed '
-                                '${changed == 1 ? 'place' : 'places'}',
-                    ),
-                  ),
-                );
-              },
-            ),
-            // The theme toggle that used to sit here (moved from the map's
-            // floating row in ec3b355) now lives in the account sheet's
-            // Appearance section — the app's one theme control.
           ],
         ),
       ),
@@ -261,7 +237,7 @@ class FilterDrawer extends StatelessWidget {
 }
 
 /// Non-collapsible drawer section label ("Favourites", "Categories",
-/// "Settings").
+/// "Areas").
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.title);
 
@@ -272,7 +248,12 @@ class _SectionLabel extends StatelessWidget {
     return Semantics(
       header: true,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.xl,
+          AppSpace.md,
+          AppSpace.xl,
+          AppSpace.xs,
+        ),
         child: Text(
           title,
           style: Theme.of(context).textTheme.labelLarge?.copyWith(
@@ -295,7 +276,7 @@ String _formatCount(int n) {
   return buffer.toString();
 }
 
-/// Collapsible drawer section title ("Boards", "Areas"): the whole row
+/// Collapsible drawer section title ("Folders", "Areas"): the whole row
 /// toggles, with a chevron and the expanded state exposed to screen readers.
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
@@ -339,7 +320,7 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-/// A board in the drawer's Boards section: emoji + name + places on the
+/// A folder in the drawer's Folders section: emoji + name + places on the
 /// map, with a checkbox — tapping toggles it in the (multi-select) filter.
 class _BoardFilterTile extends StatelessWidget {
   const _BoardFilterTile({
@@ -358,14 +339,15 @@ class _BoardFilterTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.xs / 2,
+      ),
       child: MergeSemantics(
         child: Semantics(
           checked: selected,
           child: ListTile(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(28),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
             selected: selected,
             selectedTileColor: AppTheme.coral.withValues(alpha: 0.16),
             selectedColor: scheme.onSurface,
@@ -374,7 +356,7 @@ class _BoardFilterTile extends StatelessWidget {
               child: Center(
                 child: AccessibleEmoji(
                   emoji: board.emoji,
-                  label: board.shared ? 'Shared board' : 'Board',
+                  label: board.shared ? 'Shared folder' : 'Folder',
                   fontSize: 22,
                 ),
               ),
@@ -392,7 +374,7 @@ class _BoardFilterTile extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('$count'),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpace.sm),
                 ExcludeSemantics(
                   child: Icon(
                     selected ? Icons.check_box : Icons.check_box_outline_blank,
@@ -453,13 +435,14 @@ class _CountryTileState extends State<_CountryTile> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md,
+            vertical: AppSpace.xs / 2,
+          ),
           child: Semantics(
             expanded: _expanded,
             child: ListTile(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-              ),
+              shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
               leading: SizedBox(
                 width: 28,
                 child: Center(
@@ -474,7 +457,7 @@ class _CountryTileState extends State<_CountryTile> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text('${country.count}'),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpace.sm),
                   ExcludeSemantics(
                     child: Icon(
                       _expanded ? Icons.expand_less : Icons.expand_more,
@@ -529,9 +512,12 @@ class _CategoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.xs / 2,
+      ),
       child: ListTile(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
         selected: selected,
         selectedTileColor: color.withValues(alpha: 0.16),
         selectedColor: Theme.of(context).colorScheme.onSurface,
@@ -604,11 +590,12 @@ class _RestaurantCategoryTileState extends State<_RestaurantCategoryTile> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md,
+            vertical: AppSpace.xs / 2,
+          ),
           child: ListTile(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(28),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
             selected: widget.selected,
             selectedTileColor: color.withValues(alpha: 0.16),
             selectedColor: Theme.of(context).colorScheme.onSurface,
@@ -648,12 +635,14 @@ class _RestaurantCategoryTileState extends State<_RestaurantCategoryTile> {
         if (_expanded)
           for (final type in orderedTypes)
             Padding(
-              padding: const EdgeInsets.only(left: 20, right: 12, top: 2),
+              padding: const EdgeInsets.only(
+                left: AppSpace.xl - AppSpace.xs,
+                right: AppSpace.md,
+                top: AppSpace.xs / 2,
+              ),
               child: ListTile(
                 dense: true,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
-                ),
+                shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
                 selected: widget.selectedType == type,
                 selectedTileColor: color.withValues(alpha: 0.12),
                 selectedColor: Theme.of(context).colorScheme.onSurface,
@@ -670,7 +659,6 @@ class _RestaurantCategoryTileState extends State<_RestaurantCategoryTile> {
                 title: Text(
                   type.labelEn,
                   style: TextStyle(
-                    fontSize: 13.5,
                     fontWeight: widget.selectedType == type
                         ? FontWeight.w700
                         : FontWeight.w500,
@@ -764,11 +752,12 @@ class _CityTileState extends State<_CityTile> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md,
+            vertical: AppSpace.xs / 2,
+          ),
           child: ListTile(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(28),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
             selected: widget.selected && widget.selectedDistrict == null,
             selectedTileColor: color.withValues(alpha: 0.16),
             selectedColor: onSurface,
@@ -808,12 +797,14 @@ class _CityTileState extends State<_CityTile> {
         if (_expanded)
           for (final entry in districts)
             Padding(
-              padding: const EdgeInsets.only(left: 20, right: 12, top: 2),
+              padding: const EdgeInsets.only(
+                left: AppSpace.xl - AppSpace.xs,
+                right: AppSpace.md,
+                top: AppSpace.xs / 2,
+              ),
               child: ListTile(
                 dense: true,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
-                ),
+                shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
                 selected: widget.selectedDistrict == entry.key,
                 selectedTileColor: color.withValues(alpha: 0.12),
                 selectedColor: onSurface,
@@ -824,7 +815,6 @@ class _CityTileState extends State<_CityTile> {
                 title: Text(
                   entry.key,
                   style: TextStyle(
-                    fontSize: 13.5,
                     fontWeight: widget.selectedDistrict == entry.key
                         ? FontWeight.w700
                         : FontWeight.w500,

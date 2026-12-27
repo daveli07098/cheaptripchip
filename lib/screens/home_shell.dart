@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
+import '../data/board_store.dart';
 import '../data/map_focus.dart';
 import '../data/place_filter_controller.dart';
 import '../data/place_store.dart';
+import '../models/inbox.dart';
 import '../models/place.dart';
 import '../services/auth_service.dart';
 import '../services/board_invite_link.dart';
@@ -16,54 +18,21 @@ import '../services/import_service.dart';
 import '../services/my_maps_import.dart';
 import '../services/trip_share.dart';
 import '../services/web_share_intake.dart';
-import '../theme/app_theme.dart';
+import '../theme/tokens.dart';
 import '../utils/replace_browser_url.dart';
 import '../widgets/account_button.dart';
 import '../widgets/add_find_sheet.dart';
 import '../widgets/board_invite_flow.dart';
 import '../widgets/install_hint.dart';
-import '../widgets/export_sheet.dart';
 import '../widgets/import_sheet.dart';
 import '../widgets/my_maps_import_sheet.dart';
-import '../widgets/new_board_dialog.dart';
 import '../widgets/onboarding_sheet.dart';
 import '../widgets/show_place_on_map.dart';
 import 'boards_screen.dart';
-import 'feed_screen.dart';
 import 'map_screen.dart';
 
-/// Entries of the Boards tab's Import menu.
-enum _ImportSource { tripLink, myMaps }
-
-/// "⤓ Import", styled like a [TextButton.icon] — the Boards app bar's
-/// Import menu anchor.
-class _ImportLabel extends StatelessWidget {
-  const _ImportLabel();
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurface;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.download_outlined, size: 20, color: color),
-            const SizedBox(width: 6),
-            Text(
-              'Import',
-              style: TextStyle(fontWeight: FontWeight.w600, color: color),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// App shell with the Map ⇄ Saved ⇄ Boards triad (ANALYSIS.md §§3,5,6).
+/// App shell: Map and Folders tabs around a centre ＋ that opens the add
+/// sheet (ANALYSIS.md §§3,5,6).
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, this.showFirstRunPrompts = true});
 
@@ -91,15 +60,17 @@ class _HomeShellState extends State<HomeShell> {
   String? _lastInviteKey;
   DateTime? _lastInviteAt;
 
-  /// Boards tab → "Show on map" → the map applies that board's filter; a
-  /// place's "Show on map" (place page, Saved card, board row) → the map
-  /// flies to it.
+  /// Folders tab → "Show on map" → the map applies that folder's filter; a
+  /// place's "Show on map" (place page, card, folder row) → the map flies
+  /// to it.
   final _mapFocus = MapFocusController();
 
-  /// Filters + search shared by the Map and Saved tabs.
+  /// Filters + search for the map.
   final _filters = PlaceFilterController();
 
-  static const _titles = ['Map', 'Saved', 'Boards'];
+  /// Tab indices.
+  static const _mapTab = 0;
+  static const _foldersTab = 1;
 
   /// iPhone Safari, not installed, hint not dismissed (see
   /// [shouldShowInstallHint]).
@@ -119,7 +90,7 @@ class _HomeShellState extends State<HomeShell> {
     }
     final sharedOnLaunch = kIsWeb && _initWebShareIntake();
     if (widget.showFirstRunPrompts) {
-      // A post shared in on launch opens "Add a find" — the welcome sheet
+      // A post shared in on launch opens "Add a place" — the welcome sheet
       // would cover it, so it waits for a later launch.
       if (!sharedOnLaunch) _maybeShowOnboarding();
       _initInstallHint();
@@ -127,7 +98,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   /// First launch: the "How it works" sheet, once. Skipped (until a later
-  /// launch) when something — e.g. a share-intake "Add a find" sheet — is
+  /// launch) when something — e.g. a share-intake "Add a place" sheet — is
   /// already open on top of the shell.
   Future<void> _maybeShowOnboarding() async {
     if (await OnboardingPrefs.seen() || !mounted) return;
@@ -149,7 +120,7 @@ class _HomeShellState extends State<HomeShell> {
 
   /// Web stand-in for share intake: a start URL like `/?add=<post link>`
   /// (Apple Shortcut) or `/?text=…&url=…` (Android Web Share Target) opens
-  /// "Add a find" with the link and starts extracting right away. The query
+  /// "Add a place" with the link and starts extracting right away. The query
   /// is removed from the address bar first, so a reload doesn't re-add it.
   /// Returns whether the start URL carried a share.
   bool _initWebShareIntake() {
@@ -192,7 +163,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   /// Share-sheet intake (ANALYSIS.md §1): a reel/post shared into the app opens
-  /// the "Add a find" sheet pre-filled with the link. Mobile only.
+  /// the "Add a place" sheet pre-filled with the link. Mobile only.
   void _initShareIntake() {
     try {
       // While the app is running.
@@ -301,12 +272,12 @@ class _HomeShellState extends State<HomeShell> {
       context,
       invite,
       onShowBoards: () {
-        if (mounted) setState(() => _index = 2);
+        if (mounted) setState(() => _index = _foldersTab);
       },
     );
   }
 
-  /// Shows the import preview for [bundle]; on confirm switches to Boards and
+  /// Shows the import preview for [bundle]; on confirm switches to Folders and
   /// reports what was added. [key] identifies the source so a duplicate
   /// delivery of the same link within a few seconds is ignored.
   Future<void> _promptImport(TripBundle bundle, {String? key}) {
@@ -332,7 +303,7 @@ class _HomeShellState extends State<HomeShell> {
 
   /// Shared guard + result handling for both import sheets: ignores a
   /// duplicate delivery of [key] within a few seconds and stacked prompts;
-  /// on success switches to Boards and shows [describe]'s SnackBar.
+  /// on success switches to Folders and shows [describe]'s SnackBar.
   Future<void> _runImport({
     required String? key,
     required Future<ImportResult?> Function() open,
@@ -355,7 +326,7 @@ class _HomeShellState extends State<HomeShell> {
     try {
       final result = await open();
       if (result == null || !mounted) return;
-      setState(() => _index = 2);
+      setState(() => _index = _foldersTab);
       final places = result.added == 1 ? 'place' : 'places';
       messenger.showSnackBar(SnackBar(content: Text(describe(result, places))));
     } finally {
@@ -369,20 +340,10 @@ class _HomeShellState extends State<HomeShell> {
     if (bundle != null && mounted) await _promptImport(bundle);
   }
 
-  /// Boards tab → Import → From Google My Maps: paste a link, then preview.
+  /// ＋ sheet → Import a list → From Google My Maps: paste a link, then preview.
   Future<void> _importFromMyMapsDialog() async {
     final mid = await MyMapsLinkDialog.show(context);
     if (mid != null && mounted) await _promptMyMapsImport(mid);
-  }
-
-  void _shareAllSaved() {
-    ExportSheet.show(
-      context,
-      TripBundle(
-        title: 'My saved places',
-        places: List.of(PlaceStore.instance.places.value),
-      ),
-    );
   }
 
   @override
@@ -396,143 +357,137 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final showAppBar = _index != 0;
-
     // Every tab (and the place pages opened from them) reaches the map's
     // per-place "Show on map" through this scope.
     return ShowPlaceOnMap(
       onShow: _showPlaceOnMap,
-      child: _buildScaffold(context, showAppBar),
+      child: _buildScaffold(context),
     );
   }
 
-  Widget _buildScaffold(BuildContext context, bool showAppBar) {
+  Widget _buildScaffold(BuildContext context) {
+    final showAppBar = _index != _mapTab;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       extendBodyBehindAppBar: !showAppBar,
       appBar: showAppBar
           ? AppBar(
-              title: Text(_titles[_index]),
-              actions: [
-                if (_index == 1)
-                  IconButton(
-                    tooltip: 'Share all saved',
-                    icon: const Icon(Icons.ios_share),
-                    onPressed: _shareAllSaved,
-                  ),
-                if (_index == 2)
-                  PopupMenuButton<_ImportSource>(
-                    tooltip: 'Import',
-                    // A labelled affordance rather than a bare download
-                    // icon, whose meaning wasn't obvious. A plain (non-
-                    // interactive) child: the menu button owns the tap.
-                    child: const _ImportLabel(),
-                    onSelected: (source) => switch (source) {
-                      _ImportSource.tripLink => _importFromLinkDialog(),
-                      _ImportSource.myMaps => _importFromMyMapsDialog(),
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: _ImportSource.tripLink,
-                        child: ListTile(
-                          leading: Icon(Icons.link),
-                          title: Text('From a shared trip link'),
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: _ImportSource.myMaps,
-                        child: ListTile(
-                          leading: Icon(Icons.map_outlined),
-                          title: Text('From Google My Maps'),
-                        ),
-                      ),
-                    ],
-                  ),
+              title: const Text('Folders'),
+              actions: const [
                 // The theme picker lives in the account sheet (Appearance).
-                const AccountButton(),
-                const SizedBox(width: 4),
+                AccountButton(),
+                SizedBox(width: AppSpace.xs),
               ],
             )
           : null,
-      body: IndexedStack(
-        index: _index,
+      // The install hint sits just above the tab bar: visible on every tab
+      // and clear of the map's search pill at the top.
+      body: Column(
         children: [
-          MapScreen(
-            onAddFind: _openAddFind,
-            focus: _mapFocus,
-            filters: _filters,
+          Expanded(
+            child: IndexedStack(
+              index: _index,
+              children: [
+                MapScreen(
+                  onAddFind: _openAddFind,
+                  focus: _mapFocus,
+                  filters: _filters,
+                ),
+                BoardsScreen(
+                  onShowOnMap: _showBoardOnMap,
+                  onImportTripLink: _importFromLinkDialog,
+                  onImportMyMaps: _importFromMyMapsDialog,
+                  onAddFind: _openAddFind,
+                ),
+              ],
+            ),
           ),
-          FeedScreen(filters: _filters, onAddFind: _openAddFind),
-          BoardsScreen(
-            onShowOnMap: _showBoardOnMap,
-            onImportTripLink: _importFromLinkDialog,
-            onImportMyMaps: _importFromMyMapsDialog,
-            onAddFind: _openAddFind,
-          ),
-        ],
-      ),
-      // The map tab surfaces its own "Add a find" button in the sheet
-      // header (so it stays reachable at any drag extent and doesn't cover
-      // the sheet/attribution); Saved keeps the "Add a find" FAB, on its own
-      // Scaffold (see FeedScreen.onAddFind) so its Filters drawer covers it;
-      // Boards gets a "New board" FAB instead (its own creation flow).
-      floatingActionButton: switch (_index) {
-        0 => null,
-        2 => FloatingActionButton.extended(
-          onPressed: () => NewBoardDialog.showAndContinue(context),
-          backgroundColor: AppTheme.coral,
-          foregroundColor: Theme.of(context).colorScheme.onPrimary,
-          icon: const Icon(Icons.add),
-          label: const Text('New board'),
-        ),
-        _ => null,
-      },
-      // The install hint sits just above the tabs: visible on every tab and
-      // clear of the map's search pill at the top.
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
           if (_showInstallHint)
             InstallHintBanner(onDismiss: _dismissInstallHint),
-          _navigationBar(),
+        ],
+      ),
+      // One add entry for the whole app: it never changes the selected tab.
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      floatingActionButton: SizedBox(
+        width: 60,
+        height: 60,
+        child: FloatingActionButton(
+          tooltip: 'Add a place',
+          onPressed: _openAddFind,
+          elevation: 4,
+          backgroundColor: scheme.primary,
+          foregroundColor: scheme.onPrimary,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(20)),
+          ),
+          child: const Icon(Icons.add, size: 28),
+        ),
+      ),
+      bottomNavigationBar: _bottomBar(context),
+    );
+  }
+
+  Widget _bottomBar(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return BottomAppBar(
+      color: scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      height: 72,
+      padding: EdgeInsets.zero,
+      child: Row(
+        children: [
+          Expanded(
+            child: _NavTab(
+              label: 'Map',
+              icon: Icons.map_outlined,
+              selectedIcon: Icons.map,
+              selected: _index == _mapTab,
+              onTap: () => setState(() => _index = _mapTab),
+            ),
+          ),
+          // Room for the docked ＋.
+          const SizedBox(width: 88),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([
+                PlaceStore.instance.places,
+                BoardStore.instance.boards,
+              ]),
+              builder: (context, _) => _NavTab(
+                label: 'Folders',
+                icon: Icons.folder_outlined,
+                selectedIcon: Icons.folder,
+                selected: _index == _foldersTab,
+                badgeCount: _inboxCount(),
+                onTap: () => setState(() => _index = _foldersTab),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _navigationBar() {
-    return NavigationBar(
-      selectedIndex: _index,
-      onDestinationSelected: (i) => setState(() => _index = i),
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.map_outlined),
-          selectedIcon: Icon(Icons.map),
-          label: 'Map',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.bookmark_outline),
-          selectedIcon: Icon(Icons.bookmark),
-          label: 'Saved',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.dashboard_outlined),
-          selectedIcon: Icon(Icons.dashboard),
-          label: 'Boards',
-        ),
-      ],
+  /// Places that sit in no folder (the Inbox), shown as the Folders badge.
+  int _inboxCount() {
+    final inbox = inboxBoard(
+      PlaceStore.instance.places.value,
+      BoardStore.instance.boards.value,
     );
+    if (inbox == null) return 0;
+    return {for (final section in inbox.sections) ...section.placeIds}.length;
   }
 
-  /// Switches to the map tab, then asks it to show board [boardKey].
+  /// Switches to the map tab, then asks it to show folder [boardKey].
   void _showBoardOnMap(String boardKey) {
-    setState(() => _index = 0);
+    setState(() => _index = _mapTab);
     _mapFocus.showBoard(boardKey);
   }
 
   /// Switches to the map tab, then asks it to fly to [place] and open its
   /// preview card.
   void _showPlaceOnMap(Place place) {
-    setState(() => _index = 0);
+    setState(() => _index = _mapTab);
     _mapFocus.showPlace(
       placeId: place.id,
       name: place.name,
@@ -554,6 +509,37 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  /// The ＋ sheet's "Import a list": trip link or Google My Maps.
+  Future<void> _openImport() async {
+    final source = await showModalBottomSheet<_ImportSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.link),
+              title: const Text('From a shared trip link'),
+              onTap: () => Navigator.pop(context, _ImportSource.tripLink),
+            ),
+            ListTile(
+              leading: const Icon(Icons.map_outlined),
+              title: const Text('From Google My Maps'),
+              onTap: () => Navigator.pop(context, _ImportSource.myMaps),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    switch (source) {
+      case _ImportSource.tripLink:
+        await _importFromLinkDialog();
+      case _ImportSource.myMaps:
+        await _importFromMyMapsDialog();
+    }
+  }
+
   void _openAddSheet({
     String initialText = '',
     bool autoExtract = false,
@@ -562,10 +548,6 @@ class _HomeShellState extends State<HomeShell> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (context) => Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -574,6 +556,78 @@ class _HomeShellState extends State<HomeShell> {
           initialText: initialText,
           autoExtract: autoExtract,
           initialImage: initialImage,
+          onImportList: _openImport,
+        ),
+      ),
+    );
+  }
+}
+
+/// Entries of the ＋ sheet's "Import a list" chooser.
+enum _ImportSource { tripLink, myMaps }
+
+/// One bottom-bar destination: an icon in a pill indicator (filled when
+/// selected) over a 12sp label, with an optional count [Badge].
+class _NavTab extends StatelessWidget {
+  const _NavTab({
+    required this.label,
+    required this.icon,
+    required this.selectedIcon,
+    required this.selected,
+    required this.onTap,
+    this.badgeCount = 0,
+  });
+
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+  final bool selected;
+  final VoidCallback onTap;
+  final int badgeCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = selected ? scheme.onSurface : scheme.onSurfaceVariant;
+    Widget glyph = Icon(
+      selected ? selectedIcon : icon,
+      color: selected ? scheme.primary : color,
+    );
+    if (badgeCount > 0) {
+      glyph = Badge(label: Text('$badgeCount'), child: glyph);
+    }
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: badgeCount > 0 ? '$label, $badgeCount in Inbox' : label,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 56,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected ? scheme.primaryContainer : null,
+                  borderRadius: AppRadius.mdAll,
+                ),
+                child: glyph,
+              ),
+              const SizedBox(height: AppSpace.xs / 2),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
