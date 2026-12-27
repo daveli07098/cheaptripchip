@@ -2,6 +2,7 @@ import 'package:cheaptripchip/data/board_store.dart';
 import 'package:cheaptripchip/data/local_repositories.dart';
 import 'package:cheaptripchip/data/mock_data.dart';
 import 'package:cheaptripchip/data/place_store.dart';
+import 'package:cheaptripchip/models/board.dart';
 import 'package:cheaptripchip/models/place.dart';
 import 'package:cheaptripchip/services/import_service.dart';
 import 'package:cheaptripchip/services/trip_share.dart';
@@ -84,6 +85,7 @@ void main() {
 
       final result = await ImportService.importBundle(
         TripBundle(title: 'Friend trip', places: [dup, brandNew, far]),
+        destination: const ImportToNewFolder(''),
       );
       await Future<void>.delayed(Duration.zero);
 
@@ -97,7 +99,7 @@ void main() {
       expect(boards.boards.value.length, beforeBoards + 1);
       final board = boards.byIdOrNull(result.board.id)!;
       expect(board.name, 'Friend trip');
-      expect(board.emoji, '📥');
+      expect(board.emoji, '🔗');
       expect(board.sections, hasLength(1));
       expect(board.sections.single.title, 'Shared');
       expect(board.sections.single.placeIds, [
@@ -114,6 +116,7 @@ void main() {
 
       final result = await ImportService.importBundle(
         TripBundle(title: 'Twins', places: [a, b]),
+        destination: const ImportToNewFolder('Twins'),
       );
       await Future<void>.delayed(Duration.zero);
 
@@ -140,12 +143,72 @@ void main() {
         ),
       )!;
 
-      final result = await ImportService.importBundle(bundle);
+      final result = await ImportService.importBundle(
+        bundle,
+        destination: const ImportToNewFolder('Link trip'),
+      );
       await Future<void>.delayed(Duration.zero);
 
       expect(result.added, 1);
       final id = result.board.sections.single.placeIds.single;
       expect(PlaceStore.instance.byIdOrNull(id)?.name, 'Linked Spot');
+    });
+
+    test(
+      'defaults to the Inbox: places are added, no folder is created',
+      () async {
+        final boards = BoardStore.instance;
+        final beforeBoards = boards.boards.value.length;
+        final beforePlaces = PlaceStore.instance.places.value.length;
+
+        final result = await ImportService.importBundle(
+          TripBundle(
+            title: 'Flat trip',
+            places: [_place('flat-1', 'Flat One', const LatLng(7, 7))],
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(result.added, 1);
+        expect(result.toInbox, isTrue);
+        expect(result.board.name, 'Inbox');
+        expect(boards.boards.value.length, beforeBoards);
+        expect(PlaceStore.instance.places.value.length, beforePlaces + 1);
+        expect(boards.boardsContaining('flat-1'), isEmpty);
+      },
+    );
+
+    test('into an existing folder merges sections into it', () async {
+      final boards = BoardStore.instance;
+      final folder = await boards.createBoard(
+        'Existing',
+        sections: const [
+          BoardSection(title: 'Shared', placeIds: ['old']),
+        ],
+      );
+      final beforeBoards = boards.boards.value.length;
+
+      final result = await ImportService.importSections(
+        boardName: 'List',
+        emoji: '🔗',
+        destination: ImportToFolder(folder.id),
+        sections: [
+          ImportSection('Shared', [
+            _place('m-1', 'Merge One', const LatLng(8, 8)),
+          ]),
+          ImportSection('Extra', [
+            _place('m-2', 'Merge Two', const LatLng(9, 9)),
+          ]),
+        ],
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(boards.boards.value.length, beforeBoards);
+      final merged = boards.byIdOrNull(folder.id)!;
+      expect(merged.sections.map((s) => s.title), ['Shared', 'Extra']);
+      expect(merged.sections.first.placeIds, ['old', 'm-1']);
+      expect(merged.sections.last.placeIds, ['m-2']);
+      expect(result.board.id, folder.id);
     });
   });
 }

@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import '../services/import_service.dart';
 import '../services/my_maps_import.dart';
 import '../theme/app_theme.dart';
+import '../theme/tokens.dart';
 import '../utils/plural.dart';
+import 'save_to_picker.dart';
 
 /// Downloads and parses map [mid]. Parsing a large export (1.3 MB, ~1,700
 /// placemarks) takes a few hundred ms, so it runs in a background isolate
@@ -109,7 +111,8 @@ class _MyMapsLinkDialogState extends State<MyMapsLinkDialog> {
 }
 
 /// Loads map [mid] (spinner), then previews it: title, total, one checkbox
-/// per layer, and the board name (default "temp"). Import runs
+/// per layer, and a "Save to" row (Inbox by default; a folder or a new
+/// folder named after the map keeps the layers as sections). Import runs
 /// [ImportService.importMyMaps]; [show] resolves to its result, or null
 /// when the user cancels. [loader] is a test seam.
 class MyMapsImportSheet extends StatefulWidget {
@@ -122,10 +125,6 @@ class MyMapsImportSheet extends StatefulWidget {
     return showModalBottomSheet<ImportResult>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (context) => Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -143,6 +142,9 @@ class _MyMapsImportSheetState extends State<MyMapsImportSheet> {
   final _nameController = TextEditingController(
     text: ImportService.defaultMyMapsBoardName,
   );
+
+  /// Inbox unless the user picks a folder or a new one.
+  ImportDestination _destination = ImportDestination.inbox;
   MyMapsDocument? _map;
   List<bool> _selected = const [];
   String? _error;
@@ -168,6 +170,7 @@ class _MyMapsImportSheetState extends State<MyMapsImportSheet> {
       setState(() {
         _map = map;
         _selected = List.filled(map.folders.length, true);
+        _nameController.text = ImportService.myMapsFolderName(map);
       });
     } catch (e) {
       debugPrint('My Maps load failed: $e');
@@ -192,6 +195,15 @@ class _MyMapsImportSheetState extends State<MyMapsImportSheet> {
     return n;
   }
 
+  Future<void> _changeDestination() async {
+    final picked = await pickSaveDestination(
+      context,
+      current: _destination,
+      newFolderName: _nameController.text,
+    );
+    if (picked != null && mounted) setState(() => _destination = picked);
+  }
+
   Future<void> _import() async {
     final map = _map;
     if (map == null) return;
@@ -203,7 +215,9 @@ class _MyMapsImportSheetState extends State<MyMapsImportSheet> {
           for (var i = 0; i < map.folders.length; i++)
             if (_selected[i]) map.folders[i],
         ],
-        boardName: _nameController.text,
+        destination: _destination is ImportToNewFolder
+            ? ImportToNewFolder(_nameController.text)
+            : _destination,
         skipAreaLabels: _skipAreaLabels,
       );
       if (mounted) Navigator.pop(context, result);
@@ -219,7 +233,6 @@ class _MyMapsImportSheetState extends State<MyMapsImportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final map = _map;
     final Widget body;
     if (map == null && _error == null) {
@@ -239,13 +252,16 @@ class _MyMapsImportSheetState extends State<MyMapsImportSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'Import from Google My Maps',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(height: 12),
-          Text(_error!, style: const TextStyle(color: AppTheme.coral)),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpace.md),
+          Text(
+            _error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+          const SizedBox(height: AppSpace.lg),
           OutlinedButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Close'),
@@ -253,7 +269,7 @@ class _MyMapsImportSheetState extends State<MyMapsImportSheet> {
         ],
       );
     } else {
-      body = _preview(context, map, colors);
+      body = _preview(context, map);
     }
     return SafeArea(
       child: ConstrainedBox(
@@ -261,14 +277,21 @@ class _MyMapsImportSheetState extends State<MyMapsImportSheet> {
           maxHeight: MediaQuery.sizeOf(context).height * 0.85,
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.xl - AppSpace.xs,
+            AppSpace.sm,
+            AppSpace.xl - AppSpace.xs,
+            AppSpace.md,
+          ),
           child: body,
         ),
       ),
     );
   }
 
-  Widget _preview(BuildContext context, MyMapsDocument map, ColorScheme c) {
+  Widget _preview(BuildContext context, MyMapsDocument map) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
     final total = map.placeCount;
     final layers = map.folders.length;
     final count = _selectedCount;
@@ -278,15 +301,17 @@ class _MyMapsImportSheetState extends State<MyMapsImportSheet> {
       children: [
         Text(
           map.title.isEmpty ? 'Untitled map' : map.title,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          style: theme.textTheme.titleLarge,
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: AppSpace.xs),
         Text(
           '${_formatCount(total)} ${pluralWord(total, 'place')} in '
           '${plural(layers, 'layer')}',
-          style: TextStyle(color: c.onSurfaceVariant.withValues(alpha: 0.7)),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: c.onSurfaceVariant,
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpace.sm),
         Flexible(
           child: ListView.builder(
             shrinkWrap: true,
@@ -321,22 +346,29 @@ class _MyMapsImportSheetState extends State<MyMapsImportSheet> {
             ),
             subtitle: const Text('Pins like 東京都 or 千葉市 that only name an area'),
           ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _nameController,
-          enabled: !_importing,
-          textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(labelText: 'Board name'),
+        const SizedBox(height: AppSpace.sm),
+        SaveToRow(
+          destination: _destination,
+          onChange: _importing ? null : _changeDestination,
         ),
+        if (_destination is ImportToNewFolder) ...[
+          const SizedBox(height: AppSpace.sm),
+          TextField(
+            controller: _nameController,
+            enabled: !_importing,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(labelText: 'Folder name'),
+          ),
+        ],
         if (_error != null) ...[
-          const SizedBox(height: 8),
-          Text(_error!, style: const TextStyle(color: AppTheme.coral)),
+          const SizedBox(height: AppSpace.sm),
+          Text(_error!, style: TextStyle(color: c.error)),
         ],
         if (_importing) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.md),
           const LinearProgressIndicator(),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpace.md),
         Row(
           children: [
             Expanded(
@@ -345,11 +377,10 @@ class _MyMapsImportSheetState extends State<MyMapsImportSheet> {
                 child: const Text('Cancel'),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpace.md),
             Expanded(
               child: FilledButton(
                 onPressed: _importing || count == 0 ? null : _import,
-                style: FilledButton.styleFrom(backgroundColor: AppTheme.coral),
                 child: Text(
                   _importing ? 'Importing…' : 'Import ${_formatCount(count)}',
                 ),
