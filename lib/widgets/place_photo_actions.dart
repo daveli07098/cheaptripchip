@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../data/photo_store.dart';
 import '../models/place.dart';
+import '../theme/app_theme.dart';
 
 /// Add / change / remove the user's own photo for [place]: a small bottom
 /// sheet (Take photo — mobile only, Choose from library, Remove photo when
@@ -44,7 +45,7 @@ Future<void> showPlacePhotoActions(BuildContext context, Place place) async {
               title: const Text('Remove photo'),
               onTap: () => Navigator.pop(sheetContext, _PhotoAction.remove),
             ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
         ],
       ),
     ),

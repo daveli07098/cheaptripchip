@@ -13,6 +13,7 @@ import 'package:cheaptripchip/services/place_enricher.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'fakes/open_section.dart';
 
 final _details = PlaceDetails(
   mustTry: const ['tonkotsu ramen', 'kae-dama'],
@@ -101,8 +102,9 @@ void main() {
     await PlaceStore.instance.add(place);
     await _pump(tester, place);
 
-    expect(find.text('DETAILS / 詳情'), findsOneWidget);
+    expect(find.text('Details'), findsOneWidget);
     expect(find.text('✨ AI'), findsOneWidget);
+    await openSection(tester, 'Details');
     expect(find.text('¥¥ · Moderate'), findsOneWidget);
     expect(find.text('Daily 24h'), findsOneWidget);
     expect(find.text('tonkotsu ramen'), findsOneWidget);
@@ -120,6 +122,7 @@ void main() {
     await PlaceStore.instance.add(place);
     await _pump(tester, place);
 
+    await openSection(tester, 'Original caption');
     expect(find.text('一蘭的拉麵超好吃！'), findsOneWidget);
     await tester.ensureVisible(find.text('Translate caption / 翻譯'));
     await tester.pumpAndSettle();
@@ -140,6 +143,7 @@ void main() {
     await PlaceStore.instance.add(place);
     await _pump(tester, place);
 
+    await openSection(tester, 'Details');
     expect(find.text('Not filled in yet / 尚未填寫'), findsOneWidget);
     await tester.ensureVisible(find.text('Refresh details'));
     await tester.pumpAndSettle();
@@ -161,7 +165,7 @@ void main() {
     final place = _place();
     await PlaceStore.instance.add(place);
     await _pump(tester, place);
-    expect(find.text('DETAILS / 詳情'), findsNothing);
+    expect(find.text('Details'), findsNothing);
   });
 
   testWidgets('shared-board copy shows details read-only', (tester) async {
@@ -174,7 +178,8 @@ void main() {
       source: PlaceDetailSource.sharedBoard(_board, BoardRole.viewer),
     );
 
-    expect(find.text('DETAILS / 詳情'), findsOneWidget);
+    expect(find.text('Details'), findsOneWidget);
+    await openSection(tester, 'Details');
     expect(find.text('¥¥ · Moderate'), findsOneWidget);
     expect(find.text('一蘭 渋谷店'), findsOneWidget);
     expect(find.text('Refresh details'), findsNothing);
@@ -189,6 +194,6 @@ void main() {
       sharedCopyOf(_place()),
       source: PlaceDetailSource.sharedBoard(_board, BoardRole.viewer),
     );
-    expect(find.text('DETAILS / 詳情'), findsNothing);
+    expect(find.text('Details'), findsNothing);
   });
 }

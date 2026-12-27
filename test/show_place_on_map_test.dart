@@ -73,12 +73,13 @@ void main() {
     await tester.tap(find.widgetWithText(PlaceCard, place.name));
     await tester.pumpAndSettle();
 
-    await tester.tap(
-      find.descendant(
-        of: find.byType(BottomSheet),
-        matching: find.byTooltip('Show on map'),
-      ),
+    final onMap = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byTooltip('Show on map'),
     );
+    await tester.ensureVisible(onMap);
+    await tester.pumpAndSettle();
+    await tester.tap(onMap);
     await tester.pumpAndSettle();
 
     expect(find.byType(BottomSheet), findsNothing);

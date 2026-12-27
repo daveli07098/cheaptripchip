@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../data/photo_store.dart';
 import '../data/place_store.dart';
 import '../data/shared_board_store.dart';
 import '../models/board.dart';
+import '../models/inbox.dart';
 import '../models/place.dart';
 import '../models/place_area.dart';
 import '../models/place_details.dart';
@@ -19,13 +21,16 @@ import '../models/place_rating.dart';
 import '../models/shared_board.dart';
 import '../services/place_enricher.dart';
 import '../theme/app_theme.dart';
+import '../widgets/accessible_emoji.dart';
 import '../widgets/board_picker_sheet.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/delete_find.dart';
 import '../widgets/location_fix.dart';
+import '../widgets/move_to_folder.dart';
 import '../widgets/place_photo.dart';
 import '../widgets/place_photo_actions.dart';
 import '../widgets/score_stars.dart';
+import '../widgets/share_or_report.dart';
 import '../widgets/show_place_on_map.dart';
 import '../widgets/show_snack.dart';
 import '../widgets/user_avatar.dart';
@@ -119,6 +124,9 @@ class PlaceDetailSheet extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      // The photo header draws its own handle; the theme's would add a
+      // second one and a 48px inset above the photo.
+      showDragHandle: false,
       builder: (_) => PlaceDetailSheet(
         place: place,
         source: source,
@@ -186,87 +194,78 @@ class PlaceDetailSheet extends StatelessWidget {
   }
 
   Widget _sheetBody(BuildContext context, ScrollController controller) {
+    final shared = source.isSharedBoard;
+    final theme = Theme.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        color: theme.scaffoldBackgroundColor,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.lg),
+        ),
       ),
       child: ListView(
         controller: controller,
-        padding: EdgeInsets.zero,
+        // The sheet ignores the keyboard (see build), so inline text fields
+        // get the inset as scroll room instead and can be lifted above it.
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
         children: [
           _PhotoHeader(place: place, source: source),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.lg,
+              AppSpace.lg,
+              AppSpace.lg,
+              AppSpace.xxl,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _AreaBadge(place: place, editable: !source.isSharedBoard),
-                const SizedBox(height: 12),
-                Text(
-                  place.name,
-                  style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                _NativeName(place: place, shared: source.isSharedBoard),
+                _TitleRow(place: place, shared: shared),
+                _NativeName(place: place, shared: shared),
+                _MetaLine(place: place, shared: shared),
                 _UnconfirmedLocation(
                   place: place,
-                  shared: source.isSharedBoard,
+                  shared: shared,
                   currentMapCenter: currentMapCenter,
                 ),
                 if (place.award case final award?) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpace.sm),
                   _Pill(
-                    color: AppTheme.scoreGold,
+                    color: AppColors.of(context).rating,
+                    foreground: theme.colorScheme.onSurface,
                     icon: Icons.emoji_events,
                     label: award,
                   ),
                 ],
-                const SizedBox(height: 8),
-                _CategoryChips(place: place, editable: !source.isSharedBoard),
-                const SizedBox(height: 18),
-                _ActionRow(
+                const SizedBox(height: AppSpace.sm),
+                _CategoryChips(place: place, editable: !shared),
+                const SizedBox(height: AppSpace.md),
+                if (shared)
+                  _SaveToMyPlaces(place: place)
+                else
+                  _FolderRow(place: place, fromBoardId: source.personalBoardId),
+                const SizedBox(height: AppSpace.md),
+                _ActionBar(
                   place: place,
-                  shared: source.isSharedBoard,
-                  fromBoardId: source.personalBoardId,
+                  shared: shared,
+                  hostMessenger: hostMessenger,
+                  currentMapCenter: currentMapCenter,
                   onShowOnMap: onShowOnMap,
                 ),
-                const SizedBox(height: 20),
-                _SectionLabel('About / 簡介'),
-                const SizedBox(height: 6),
-                Text(
-                  place.descriptionEn,
-                  style: const TextStyle(fontSize: 15, height: 1.5),
-                ),
-                // Everything from here down sits at or below the fold at
-                // the sheet's initial size — built one frame later so the
-                // opening frame (mid slide-in) only lays out what's seen.
-                _AfterFirstFrame(
-                  builder: (context) => Column(
+                const SizedBox(height: AppSpace.sm),
+                _Section(
+                  title: 'About',
+                  initiallyExpanded: true,
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _DetailsSection(
-                        place: place,
-                        shared: source.isSharedBoard,
+                      Text(
+                        place.descriptionEn,
+                        style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
                       ),
-                      const SizedBox(height: 18),
-                      if (source.isSharedBoard)
-                        _SharedRatingsSection(
-                          place: place,
-                          board: source.board!,
-                        )
-                      else
-                        _MyReviewSection(place: place),
-                      const SizedBox(height: 18),
-                      _SectionLabel('Original caption / 原文'),
-                      const SizedBox(height: 6),
-                      _OriginalCaption(
-                        place: place,
-                        shared: source.isSharedBoard,
-                      ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: AppSpace.sm),
                       _InfoRow(icon: Icons.location_on, text: place.address),
                       _InfoRow(icon: Icons.schedule, text: place.hours),
                       _InfoRow(
@@ -275,15 +274,28 @@ class PlaceDetailSheet extends StatelessWidget {
                             'By ${place.sourceHandle} '
                             'on ${place.sourcePlatform.label}',
                       ),
-                      const SizedBox(height: 22),
-                      _OpenInMapsButton(place: place),
-                      if (!source.isSharedBoard) ...[
-                        const SizedBox(height: 12),
-                        _DeleteFindButton(
+                    ],
+                  ),
+                ),
+                // Everything from here down sits at or below the fold at
+                // the sheet's initial size — built one frame later so the
+                // opening frame (mid slide-in) only lays out what's seen.
+                _AfterFirstFrame(
+                  builder: (context) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _DetailsSection(place: place, shared: shared),
+                      if (shared)
+                        _SharedRatingsSection(
                           place: place,
-                          hostMessenger: hostMessenger,
-                        ),
-                      ],
+                          board: source.board!,
+                        )
+                      else
+                        _MyReviewSection(place: place),
+                      _Section(
+                        title: 'Original caption',
+                        child: _OriginalCaption(place: place, shared: shared),
+                      ),
                     ],
                   ),
                 ),
@@ -363,14 +375,11 @@ class _PhotoHeader extends StatelessWidget {
       // Emoji aren't accessible labels — expose the category via
       // Semantics and hide the raw glyph from the a11y tree (WCAG 1.4.1).
       child: Center(
-        child: Semantics(
+        child: AccessibleEmoji(
+          emoji: current.category.emoji,
           label: current.category.labelEn,
-          child: ExcludeSemantics(
-            child: Text(
-              current.category.emoji,
-              style: const TextStyle(fontSize: 56, height: 1),
-            ),
-          ),
+          fontSize: 56,
+          height: 1,
         ),
       ),
     );
@@ -390,11 +399,13 @@ class _PhotoHeader extends StatelessWidget {
     return Stack(
       children: [
         ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(AppRadius.lg),
+          ),
           child: SizedBox(height: 180, width: double.infinity, child: photo),
         ),
         Positioned(
-          top: 12,
+          top: AppSpace.md,
           left: 0,
           right: 0,
           child: Center(
@@ -402,121 +413,169 @@ class _PhotoHeader extends StatelessWidget {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                // Sits on the category-colour gradient or a photo (not the
-                // scaffold), which stays vivid/dark in both themes — a
-                // fixed white handle keeps working there, no theme lookup
-                // needed.
-                color: Colors.white.withValues(alpha: 0.7),
+                // Sits on a photo or the category gradient, so it takes the
+                // surface colour (light in light mode, dark in dark mode)
+                // at partial opacity instead of a fixed white.
+                color: Theme.of(
+                  context,
+                ).colorScheme.surface.withValues(alpha: 0.85),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
           ),
         ),
-        if (!source.isSharedBoard)
-          Positioned(
-            right: 12,
-            bottom: 12,
-            child: _PhotoButton(place: current),
+      ],
+    );
+  }
+}
+
+/// Opens the [_AreaDialog] for [current] and saves the corrected
+/// city/district via [PlaceStore.updateAreas].
+Future<void> _editArea(BuildContext context, Place current) async {
+  final result = await showDialog<PlaceArea>(
+    context: context,
+    builder: (_) => _AreaDialog(
+      city: current.city,
+      district: current.district.isNotEmpty
+          ? current.district
+          : (current.city.isEmpty ? current.areaLabel.trim() : ''),
+      countryCode: current.countryCode,
+    ),
+  );
+  // The dialog already popped itself — no BuildContext use after this.
+  if (result == null) return;
+  await PlaceStore.instance.updateAreas({current.id: result});
+}
+
+/// The place name (headlineSmall) with the favourite toggle on the right
+/// (own places only).
+class _TitleRow extends StatelessWidget {
+  const _TitleRow({required this.place, required this.shared});
+
+  final Place place;
+  final bool shared;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: AppSpace.sm),
+            child: Text(
+              place.name,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ),
+        if (!shared)
+          _LivePlace(
+            place: place,
+            // IconButton.isSelected only drives Semantics(selected: ...),
+            // not toggled state — wrap explicitly so screen readers
+            // announce this as a toggle button, not a selection.
+            builder: (context, current) => Semantics(
+              toggled: current.isFavorite,
+              child: IconButton(
+                icon: Icon(
+                  current.isFavorite ? Icons.favorite : Icons.favorite_border,
+                ),
+                color: current.isFavorite ? theme.colorScheme.primary : null,
+                tooltip: current.isFavorite
+                    ? 'Remove from favourites'
+                    : 'Add to favourites',
+                isSelected: current.isFavorite,
+                onPressed: () => _saveOrWarn(
+                  ScaffoldMessenger.of(context),
+                  () => PlaceStore.instance.toggleFavorite(place.id),
+                ),
+              ),
+            ),
           ),
       ],
     );
   }
 }
 
-/// "Add photo" / "Change photo" over the header's bottom-right corner. Add,
-/// change and remove all live in the one [showPlacePhotoActions] sheet it
-/// opens — there's deliberately no separate trash button here.
-class _PhotoButton extends StatelessWidget {
-  const _PhotoButton({required this.place});
+/// "Shibuya, Tokyo · ★ 4.6 · ¥¥" on one line (district/city — whichever
+/// are known; the raw area label for older places that only have that —
+/// then the source rating and the AI-filled price level). Live via
+/// [_LivePlace] so the background area backfill, a manual edit or the
+/// enricher shows up immediately. On the user's own place with no area yet
+/// it offers "Add area"; the area is otherwise edited from the ⋮ menu.
+class _MetaLine extends StatelessWidget {
+  const _MetaLine({required this.place, required this.shared});
 
   final Place place;
+  final bool shared;
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<Uint8List?>(
-      valueListenable: PhotoStore.instance.photoFor(place.id),
-      builder: (context, bytes, _) {
-        return FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: Colors.black.withValues(alpha: 0.55),
-            foregroundColor: Colors.white,
-            minimumSize: const Size(0, 40),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+    return _liveOrShared(place, shared, (context, current) {
+      final theme = Theme.of(context);
+      final area = current.areaDisplay.isNotEmpty
+          ? current.areaDisplay
+          : current.areaLabel.trim();
+      final level = current.details?.priceLevel;
+      final price = level == null
+          ? null
+          : priceSymbolFor(level, current.countryCode);
+      final rating = current.rating?.toStringAsFixed(1);
+      if (area.isEmpty && rating == null && price == null && shared) {
+        return const SizedBox.shrink();
+      }
+      final style = theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      );
+      final parts = <InlineSpan>[
+        if (area.isNotEmpty) TextSpan(text: area),
+        if (rating != null)
+          TextSpan(
+            children: [
+              TextSpan(
+                text: '★ ',
+                style: TextStyle(color: AppColors.of(context).rating),
+              ),
+              TextSpan(text: rating),
+            ],
           ),
-          onPressed: () => showPlacePhotoActions(context, place),
-          icon: const Icon(Icons.add_a_photo_outlined, size: 18),
-          label: Text(bytes != null ? 'Change photo' : 'Add photo'),
-        );
-      },
-    );
+        if (price != null) TextSpan(text: price),
+      ];
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (parts.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpace.xs),
+              child: Text.rich(
+                TextSpan(
+                  style: style,
+                  children: [
+                    for (var i = 0; i < parts.length; i++) ...[
+                      if (i > 0) const TextSpan(text: ' · '),
+                      parts[i],
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          if (area.isEmpty && !shared)
+            TextButton.icon(
+              onPressed: () => _editArea(context, current),
+              icon: const Icon(Icons.place_outlined),
+              label: const Text('Add area'),
+            ),
+        ],
+      );
+    });
   }
 }
 
-/// "Shibuya, Tokyo" location badge (district, city — whichever are known;
-/// the raw area label for older places that only have that). Live via
-/// [_LivePlace] so the background area backfill or a manual edit shows up
-/// immediately. Tap to correct the city/district by hand via [_AreaDialog].
-class _AreaBadge extends StatelessWidget {
-  const _AreaBadge({required this.place, this.editable = true});
-
-  final Place place;
-
-  /// False for a shared-board place: no edit affordance, and the label
-  /// comes straight from the passed [place] rather than re-reading
-  /// PlaceStore (whose entry for this id, if any, is the owner's own).
-  final bool editable;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!editable) return _badge(context, place);
-    return _LivePlace(
-      place: place,
-      builder: (context, current) =>
-          _badge(context, current, onTap: () => _edit(context, current)),
-    );
-  }
-
-  String _label(Place current) {
-    final display = current.areaDisplay.isNotEmpty
-        ? current.areaDisplay
-        : current.areaLabel.trim();
-    return display.isEmpty ? 'Add area' : display;
-  }
-
-  Widget _badge(BuildContext context, Place current, {VoidCallback? onTap}) {
-    final label = _label(current);
-    return _Pill(
-      // Follows the current category, like the header gradient.
-      color: AppTheme.categoryColor(
-        current.category,
-        Theme.of(context).brightness,
-      ),
-      icon: Icons.place,
-      label: label,
-      trailingIcon: onTap == null ? null : Icons.edit_outlined,
-      semanticsLabel: onTap == null ? null : 'Area: $label. Tap to edit.',
-      onTap: onTap,
-    );
-  }
-
-  Future<void> _edit(BuildContext context, Place current) async {
-    final result = await showDialog<PlaceArea>(
-      context: context,
-      builder: (_) => _AreaDialog(
-        city: current.city,
-        district: current.district.isNotEmpty
-            ? current.district
-            : (current.city.isEmpty ? current.areaLabel.trim() : ''),
-        countryCode: current.countryCode,
-      ),
-    );
-    // The dialog already popped itself — no BuildContext use after this.
-    if (result == null) return;
-    await PlaceStore.instance.updateAreas({current.id: result});
-  }
-}
-
-/// City + District editor, opened by [_AreaBadge]. Pops with the new
+/// City + District editor, opened by [_editArea]. Pops with the new
 /// [PlaceArea] on Save (keeping the country code), `null` on Cancel. Owns
 /// its controllers for the same reason as [_TextDialog].
 class _AreaDialog extends StatefulWidget {
@@ -561,7 +620,7 @@ class _AreaDialogState extends State<_AreaDialog> {
               hintText: 'e.g. Tokyo',
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
           TextField(
             controller: _district,
             textCapitalization: TextCapitalization.words,
@@ -593,17 +652,20 @@ class _AreaDialogState extends State<_AreaDialog> {
   }
 }
 
-/// The rounded, category-tinted chip shared by the area badge, the award,
-/// and the category / cuisine chips: an emoji or icon, a label, and an
-/// optional trailing icon (▾ / ✎) when it's tappable.
+/// The rounded, category-tinted chip shared by the award and the
+/// category / cuisine chips: an emoji or icon, a label, and an optional
+/// trailing icon (▾) when it's tappable. Tappable chips get a ≥48dp hit
+/// area around the smaller visual.
 ///
 /// With [semanticsLabel] the pill is one screen-reader node carrying that
 /// label (the raw emoji/text are excluded — emoji aren't accessible
-/// labels); with [onTap] it's also a button.
+/// labels); with [onTap] it's also a button. [foreground] overrides the
+/// text/icon colour when [color] alone wouldn't be readable on its tint.
 class _Pill extends StatelessWidget {
   const _Pill({
     required this.color,
     required this.label,
+    this.foreground,
     this.emoji,
     this.icon,
     this.trailingIcon,
@@ -612,6 +674,7 @@ class _Pill extends StatelessWidget {
   });
 
   final Color color;
+  final Color? foreground;
   final String label;
   final String? emoji;
   final IconData? icon;
@@ -619,48 +682,52 @@ class _Pill extends StatelessWidget {
   final String? semanticsLabel;
   final VoidCallback? onTap;
 
-  static const _radius = 20.0;
-
   @override
   Widget build(BuildContext context) {
+    final textColor = foreground ?? color;
     Widget pill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.sm - 2,
+      ),
+      decoration: ShapeDecoration(
         color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(_radius),
+        shape: AppRadius.pill,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (emoji case final emoji?)
-            Text(emoji, style: const TextStyle(fontSize: 14))
+            Text(emoji, style: Theme.of(context).textTheme.labelLarge)
           else if (icon case final icon?)
-            Icon(icon, size: 15, color: color),
-          const SizedBox(width: 5),
+            Icon(icon, size: 16, color: textColor),
+          const SizedBox(width: AppSpace.xs + 1),
           Flexible(
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: color,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: textColor,
                 fontWeight: FontWeight.w700,
-                fontSize: 12.5,
               ),
             ),
           ),
           if (trailingIcon case final trailing?) ...[
             const SizedBox(width: 2),
-            Icon(trailing, size: 15, color: color),
+            Icon(trailing, size: 16, color: textColor),
           ],
         ],
       ),
     );
     if (onTap != null) {
       pill = InkWell(
-        borderRadius: BorderRadius.circular(_radius),
+        customBorder: AppRadius.pill,
         onTap: onTap,
-        child: pill,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Center(widthFactor: 1, child: pill),
+        ),
       );
     }
     if (semanticsLabel == null) return pill;
@@ -678,7 +745,7 @@ class _Pill extends StatelessWidget {
 /// one store subscription for both chips; map pins, the feed and filters
 /// follow on their own since they read [PlaceStore] too. Not [editable] on
 /// a shared-board place: plain chips, no store lookups (see
-/// [_AreaBadge.editable]).
+/// [_CategoryChips.editable]).
 class _CategoryChips extends StatelessWidget {
   const _CategoryChips({required this.place, this.editable = true});
 
@@ -693,8 +760,8 @@ class _CategoryChips extends StatelessWidget {
 
   Widget _chips(BuildContext context, Place current) {
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: AppSpace.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         _CategoryChip(place: current, editable: editable),
         if (current.category == PlaceCategory.restaurant)
@@ -760,7 +827,7 @@ class _RestaurantTypeChip extends StatelessWidget {
 
   final Place place;
 
-  /// False for a shared-board place: no picker (see [_AreaBadge.editable]).
+  /// False for a shared-board place: no picker (see [_CategoryChips.editable]).
   final bool editable;
 
   @override
@@ -816,6 +883,8 @@ Future<T?> _pickFromList<T>(
   return showModalBottomSheet<T>(
     context: context,
     backgroundColor: Colors.transparent,
+    // _EmojiListPicker draws its own rounded surface.
+    showDragHandle: false,
     builder: (_) => _EmojiListPicker<T>(
       title: title,
       values: values,
@@ -856,20 +925,26 @@ class _EmojiListPicker<T> extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(AppRadius.lg),
+          ),
         ),
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg,
+                AppSpace.sm,
+                AppSpace.lg,
+                AppSpace.xs,
+              ),
               child: Text(
                 title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
             for (final value in values)
@@ -878,7 +953,7 @@ class _EmojiListPicker<T> extends StatelessWidget {
                 leading: ExcludeSemantics(
                   child: Text(
                     emojiOf(value),
-                    style: const TextStyle(fontSize: 20),
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
                 title: Text(labelEnOf(value)),
@@ -903,13 +978,8 @@ String placeShareText(Place place) {
   return '$title\n${place.googleMapsUrl}';
 }
 
-Future<void> _sharePlace(Place place) async {
-  try {
-    await SharePlus.instance.share(ShareParams(text: placeShareText(place)));
-  } catch (e) {
-    debugPrint('Share failed: $e');
-  }
-}
+Future<void> _sharePlace(BuildContext context, Place place) =>
+    shareOrReport(context, ShareParams(text: placeShareText(place)));
 
 /// Runs a [PlaceStore] write started from this sheet. The store has
 /// already reverted its optimistic change when the write fails; this tells
@@ -950,139 +1020,154 @@ class _LivePlace extends StatelessWidget {
   }
 }
 
-/// The primary button + icon actions under the title. For the user's own
-/// place ([shared] false): "Add to board", the favourite toggle, "Move to
-/// another board" (when opened from a personal board it's still on) and
-/// Share. For a shared-board place: "Save to my places" instead — no
-/// favourite/board/move, since those act on the user's own Saved store and
-/// this place isn't necessarily theirs — which copies it in
-/// ([SharedBoardStore.saveToMyPlaces], deduped the same way as the Boards
-/// tab's row action). Share stays in both: it's just the public link.
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({
-    required this.place,
-    this.shared = false,
-    this.fromBoardId,
-    this.onShowOnMap,
-  }) : assert(!shared || fromBoardId == null);
+/// Where the place lives, right under the header. In no folder → "In Inbox"
+/// with a primary "Move to folder" (the suggestion from [suggestFolder] is
+/// listed first). In folders → "In Tokyo Trip" or "In N folders" with "Change"
+/// (the multi add/remove [BoardPickerSheet]) and, when it's in exactly one
+/// folder (or the sheet was opened from one), "Move…".
+class _FolderRow extends StatelessWidget {
+  const _FolderRow({required this.place, this.fromBoardId});
 
   final Place place;
-  final bool shared;
 
-  /// See [PlaceDetailSheet.onShowOnMap].
-  final ValueChanged<Place>? onShowOnMap;
-
-  /// Personal board the sheet was opened from (see
-  /// [PlaceDetailSource.personalBoard]); enables "Move to another board"
-  /// while the place is still on it.
+  /// Personal folder the sheet was opened from (see
+  /// [PlaceDetailSource.personalBoard]); "Move…" leaves that one while the
+  /// place is still on it.
   final String? fromBoardId;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(child: shared ? _saveButton() : _boardButton()),
-        const SizedBox(width: 10),
-        if (!shared)
-          _LivePlace(
-            place: place,
-            // IconButton.isSelected only drives Semantics(selected: ...),
-            // not toggled state — wrap explicitly so screen readers
-            // announce this as a toggle button, not a selection.
-            builder: (context, current) => Semantics(
-              toggled: current.isFavorite,
-              child: _IconAction(
-                icon: current.isFavorite
-                    ? Icons.favorite
-                    : Icons.favorite_border,
-                tooltip: current.isFavorite
-                    ? 'Remove from favourites'
-                    : 'Add to favourites',
-                isSelected: current.isFavorite,
-                onTap: () => _saveOrWarn(
-                  ScaffoldMessenger.of(context),
-                  () => PlaceStore.instance.toggleFavorite(place.id),
-                ),
-              ),
-            ),
-          ),
-        if (fromBoardId case final boardId?)
-          ValueListenableBuilder<List<Board>>(
-            valueListenable: BoardStore.instance.boards,
-            builder: (context, _, _) =>
-                BoardStore.instance.containsPlace(boardId, place.id)
-                ? _IconAction(
-                    icon: Icons.drive_file_move_outline,
-                    tooltip: 'Move to another board',
-                    onTap: () => _move(context, boardId),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        if (onShowOnMap case final show?)
-          _IconAction(
-            icon: Icons.map_outlined,
-            tooltip: 'Show on map',
-            onTap: () {
-              Navigator.pop(context);
-              show(place);
-            },
-          ),
-        _IconAction(
-          icon: Icons.ios_share,
-          tooltip: 'Share',
-          onTap: () => _sharePlace(place),
-        ),
-      ],
-    );
-  }
-
-  Widget _boardButton() {
     return ValueListenableBuilder<List<Board>>(
       valueListenable: BoardStore.instance.boards,
-      builder: (context, _, _) {
+      builder: (context, boards, _) {
         final containing = BoardStore.instance.boardsContaining(place.id);
-        return _PrimaryAction(
-          label: addToBoardLabel(containing),
-          icon: containing.isEmpty ? Icons.bookmark_add : Icons.check,
-          onPressed: () => BoardPickerSheet.show(context, place),
-        );
+        return containing.isEmpty
+            ? _inbox(context, boards)
+            : _filed(context, containing);
       },
     );
   }
 
-  Widget _saveButton() {
+  Widget _inbox(BuildContext context, List<Board> boards) {
+    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: colors.inboxContainer,
+        borderRadius: AppRadius.mdAll,
+      ),
+      child: Row(
+        children: [
+          const AccessibleEmoji(
+            emoji: kInboxEmoji,
+            label: 'Inbox',
+            fontSize: 20,
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Text(
+              'In Inbox',
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: colors.inbox,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          FilledButton(
+            onPressed: () => moveToFolder(
+              context,
+              [place.id],
+              suggested: suggestFolder(
+                place,
+                boards,
+                PlaceStore.instance.places.value,
+              ),
+            ),
+            child: const Text('Move to folder'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filed(BuildContext context, List<Board> containing) {
+    final theme = Theme.of(context);
+    final moveFrom = containing.any((b) => b.id == fromBoardId)
+        ? fromBoardId
+        : (containing.length == 1 ? containing.first.id : null);
+    final label = containing.length == 1
+        ? 'In ${containing.first.name}'
+        : 'In ${containing.length} folders';
+    return Container(
+      padding: const EdgeInsets.only(left: AppSpace.md, right: AppSpace.xs),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: AppRadius.mdAll,
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.folder_outlined,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => BoardPickerSheet.show(context, place),
+            child: const Text('Change'),
+          ),
+          if (moveFrom != null)
+            TextButton(
+              onPressed: () =>
+                  moveToFolder(context, [place.id], fromBoardId: moveFrom),
+              child: const Text('Move…'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Save to my places" for a place on a shared folder — copies it into the
+/// user's own Saved ([SharedBoardStore.saveToMyPlaces], deduped the same way
+/// as the Folders tab's row action). No favourite/folder/move for those:
+/// they act on the user's own Saved store and this place isn't necessarily
+/// theirs.
+class _SaveToMyPlaces extends StatelessWidget {
+  const _SaveToMyPlaces({required this.place});
+
+  final Place place;
+
+  @override
+  Widget build(BuildContext context) {
     // Listens to the whole list, not a by-id lookup — isSaved dedupes by
     // content, and a shared copy's id is the owner's (see _LivePlace).
     return ValueListenableBuilder<List<Place>>(
       valueListenable: PlaceStore.instance.places,
       builder: (context, _, _) {
         final saved = SharedBoardStore.instance.isSaved(place);
-        return _PrimaryAction(
-          // The check icon already says "done" — no "✓" in the text too.
-          label: saved ? 'In your places' : 'Save to my places',
-          icon: saved ? Icons.check : Icons.bookmark_add,
-          onPressed: saved ? null : () => _save(context),
+        return SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: saved ? null : () => _save(context),
+            icon: Icon(saved ? Icons.check : Icons.bookmark_add),
+            // The check icon already says "done" — no "✓" in the text too.
+            label: Text(saved ? 'In your places' : 'Save to my places'),
+          ),
         );
       },
     );
-  }
-
-  /// Move picker over this sheet; once it closes, the move lands and
-  /// "Moved to …" shows on this sheet's own messenger (topmost again).
-  Future<void> _move(BuildContext context, String boardId) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final target = await BoardPickerSheet.pickMoveTarget(
-      context,
-      place,
-      fromBoardId: boardId,
-    );
-    if (target == null) return;
-    final move = await BoardStore.instance.movePlace(
-      placeId: place.id,
-      fromBoardId: boardId,
-      toBoardId: target.id,
-    );
-    if (move != null) showMovedSnackBar(messenger, move);
   }
 
   Future<void> _save(BuildContext context) async {
@@ -1100,32 +1185,233 @@ class _ActionRow extends StatelessWidget {
   }
 }
 
-/// The coral full-width button leading [_ActionRow].
-class _PrimaryAction extends StatelessWidget {
-  const _PrimaryAction({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
+enum _MoreAction { editArea, fixLocation, delete }
+
+/// Icon + label actions under the folder row: Open in Maps, Show on map
+/// (when the host offers it), Share, and for the user's own place Photo and
+/// a ⋮ "More" menu (edit area, fix location, delete). Each tile is ≥48dp.
+class _ActionBar extends StatelessWidget {
+  const _ActionBar({
+    required this.place,
+    required this.shared,
+    required this.hostMessenger,
+    required this.currentMapCenter,
+    this.onShowOnMap,
   });
 
-  final String label;
-  final IconData icon;
-  final VoidCallback? onPressed;
+  final Place place;
+  final bool shared;
+  final ScaffoldMessengerState? hostMessenger;
+  final LatLng Function()? currentMapCenter;
+
+  /// See [PlaceDetailSheet.onShowOnMap].
+  final ValueChanged<Place>? onShowOnMap;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      label: label,
-      child: FilledButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon, size: 18),
-        label: Text(label),
-        style: FilledButton.styleFrom(
-          padding: const EdgeInsets.symmetric(vertical: 13),
+    return Row(
+      children: [
+        Expanded(
+          child: _ActionTile(
+            icon: Icons.directions_outlined,
+            label: 'Open in Maps',
+            onTap: () => _openInMaps(context, place),
+          ),
+        ),
+        if (onShowOnMap case final show?)
+          Expanded(
+            child: _ActionTile(
+              icon: Icons.map_outlined,
+              label: 'On map',
+              tooltip: 'Show on map',
+              onTap: () {
+                Navigator.pop(context);
+                show(place);
+              },
+            ),
+          ),
+        Expanded(
+          child: _ActionTile(
+            icon: Icons.ios_share,
+            label: 'Share',
+            onTap: () => _sharePlace(context, place),
+          ),
+        ),
+        if (!shared) ...[
+          Expanded(child: _PhotoAction(place: place)),
+          Expanded(child: _moreMenu(context)),
+        ],
+      ],
+    );
+  }
+
+  Widget _moreMenu(BuildContext context) {
+    final error = Theme.of(context).colorScheme.error;
+    return PopupMenuButton<_MoreAction>(
+      tooltip: 'More',
+      onSelected: (action) => _onMore(context, action),
+      itemBuilder: (_) => [
+        const PopupMenuItem(
+          value: _MoreAction.editArea,
+          child: Text('Edit area'),
+        ),
+        const PopupMenuItem(
+          value: _MoreAction.fixLocation,
+          child: Text('Fix location'),
+        ),
+        PopupMenuItem(
+          value: _MoreAction.delete,
+          child: Text('Delete find', style: TextStyle(color: error)),
+        ),
+      ],
+      child: const _ActionFace(icon: Icons.more_vert, label: 'More'),
+    );
+  }
+
+  Future<void> _onMore(BuildContext context, _MoreAction action) async {
+    final current = PlaceStore.instance.byIdOrNull(place.id) ?? place;
+    switch (action) {
+      case _MoreAction.editArea:
+        await _editArea(context, current);
+      case _MoreAction.fixLocation:
+        await _fixLocation(context, current, currentMapCenter);
+      case _MoreAction.delete:
+        await _deleteFind(context, current, hostMessenger);
+    }
+  }
+}
+
+/// "Add photo" / "Change photo" action; add, change and remove all live in
+/// the one [showPlacePhotoActions] sheet it opens.
+class _PhotoAction extends StatelessWidget {
+  const _PhotoAction({required this.place});
+
+  final Place place;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Uint8List?>(
+      valueListenable: PhotoStore.instance.photoFor(place.id),
+      builder: (context, bytes, _) => _ActionTile(
+        icon: Icons.add_a_photo_outlined,
+        label: bytes != null ? 'Change photo' : 'Add photo',
+        onTap: () => showPlacePhotoActions(context, place),
+      ),
+    );
+  }
+}
+
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.tooltip,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip ?? label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.smAll,
+        child: _ActionFace(icon: icon, label: label),
+      ),
+    );
+  }
+}
+
+/// The icon-over-label face shared by [_ActionTile] and the More menu.
+class _ActionFace extends StatelessWidget {
+  const _ActionFace({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56, minWidth: 48),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: theme.colorScheme.primary),
+            const SizedBox(height: AppSpace.xs),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelMedium,
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+Future<void> _openInMaps(BuildContext context, Place place) async {
+  // "Open in Google Maps" is just a URL — no API key, no billing.
+  final ok = await launchUrl(
+    place.googleMapsUrl,
+    mode: LaunchMode.externalApplication,
+  );
+  if (!ok && context.mounted) {
+    showError(context, 'open Google Maps');
+  }
+}
+
+/// Confirms, closes the sheet, then deletes with an UNDO SnackBar on the
+/// screen underneath ([deleteFindWithUndo]).
+Future<void> _deleteFind(
+  BuildContext context,
+  Place place,
+  ScaffoldMessengerState? hostMessenger,
+) async {
+  final navigator = Navigator.of(context);
+  final messenger = hostMessenger ?? ScaffoldMessenger.of(navigator.context);
+  final confirmed = await showConfirmDialog(
+    context,
+    title: 'Delete “${place.name}”?',
+    body: 'It’s removed from Saved and from all your folders.',
+    action: 'Delete',
+  );
+  if (!confirmed || !context.mounted) return;
+  HapticFeedback.mediumImpact();
+  navigator.pop();
+  await deleteFindWithUndo(messenger, place);
+}
+
+Future<void> _fixLocation(
+  BuildContext context,
+  Place current,
+  LatLng Function()? currentMapCenter,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final fixed = await showFixLocationDialog(
+    context,
+    current,
+    currentMapCenter: currentMapCenter,
+  );
+  if (fixed == null) return;
+  await _saveOrWarn(
+    messenger,
+    () => PlaceStore.instance.setLocation(
+      current.id,
+      fixed.location,
+      address: fixed.address,
+    ),
+  );
 }
 
 /// "Ratings / 評分" on a shared-board place: the signed-in member's own
@@ -1241,59 +1527,58 @@ class _SharedRatingsSectionState extends State<_SharedRatingsSection> {
       for (final r in others)
         if (r.score > 0) r.score,
     ];
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _SectionLabel('Ratings / 評分'),
-        if (scores.length >= 2) ...[
-          const SizedBox(height: 4),
-          Text(
-            'Avg ${_formatAverage(scores)} · ${scores.length} ratings',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurfaceVariant,
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return _Section(
+      title: 'Ratings',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (scores.length >= 2) ...[
+            Text(
+              'Avg ${_formatAverage(scores)} · ${scores.length} ratings',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurfaceVariant,
+              ),
             ),
+            const SizedBox(height: AppSpace.sm),
+          ],
+          const _SubLabel('Your rating'),
+          const SizedBox(height: AppSpace.xs),
+          _ScoreRow(
+            value: mine?.score,
+            onChanged: (score) => _save(score, mine?.notes ?? ''),
           ),
+          const SizedBox(height: AppSpace.sm),
+          _RemarkBox(
+            text: mine?.notes ?? '',
+            placeholder: 'Add a remark… / 加備註',
+            noun: 'remark',
+            hint: 'What did you think? Tips, dishes, prices…',
+            // Every rating doc needs a score (firestore.rules validRating).
+            enabled: mine != null,
+            disabledHint: 'Rate first / 先評分',
+            disabledSemantics: 'Rate with the stars above to add a remark',
+            onSave: (notes) => _save(mine?.score, notes),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          if (others.isEmpty)
+            Text(
+              'No one else has rated this yet',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            )
+          else
+            for (final rating in others)
+              _MemberRatingTile(
+                rating: rating,
+                name: nameOf(rating),
+                isOwner: rating.uid == board.ownerId,
+              ),
         ],
-        const SizedBox(height: 10),
-        _SubLabel('Your rating'),
-        const SizedBox(height: 4),
-        _ScoreRow(
-          value: mine?.score,
-          onChanged: (score) => _save(score, mine?.notes ?? ''),
-        ),
-        const SizedBox(height: 10),
-        _RemarkBox(
-          text: mine?.notes ?? '',
-          title: 'Remark / 備註',
-          placeholder: 'Add a remark… / 加備註',
-          noun: 'remark',
-          hint: 'What did you think? Tips, dishes, prices…',
-          // Every rating doc needs a score (firestore.rules validRating).
-          enabled: mine != null,
-          disabledHint: 'Rate first / 先評分',
-          disabledSemantics: 'Rate with the stars above to add a remark',
-          onSave: (notes) => _save(mine?.score, notes),
-        ),
-        const SizedBox(height: 16),
-        if (others.isEmpty)
-          Text(
-            'No one else has rated this yet',
-            style: TextStyle(
-              fontSize: 14,
-              color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
-            ),
-          )
-        else
-          for (final rating in others)
-            _MemberRatingTile(
-              rating: rating,
-              name: nameOf(rating),
-              isOwner: rating.uid == board.ownerId,
-            ),
-      ],
+      ),
     );
   }
 
@@ -1321,44 +1606,43 @@ class _MemberRatingTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: AppSpace.md),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           UserAvatar(photoUrl: rating.photoUrl, name: name, radius: 16),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppSpace.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.xs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       name,
-                      style: const TextStyle(
-                        fontSize: 14,
+                      style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     if (isOwner)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
+                          horizontal: AppSpace.sm - 2,
                           vertical: 1,
                         ),
                         decoration: BoxDecoration(
                           color: scheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(AppSpace.xs + 2),
                         ),
                         child: Text(
                           'Owner',
-                          style: TextStyle(
-                            fontSize: 11,
+                          style: theme.textTheme.labelSmall?.copyWith(
                             fontWeight: FontWeight.w600,
                             color: scheme.onSecondaryContainer,
                           ),
@@ -1372,13 +1656,12 @@ class _MemberRatingTile extends StatelessWidget {
                   ],
                 ),
                 if (rating.notes.isNotEmpty) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpace.xs),
                   Text(
                     rating.notes,
-                    style: TextStyle(
-                      fontSize: 14,
+                    style: theme.textTheme.bodyMedium?.copyWith(
                       height: 1.5,
-                      color: scheme.onSurfaceVariant.withValues(alpha: 0.85),
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -1417,32 +1700,32 @@ class _MyReviewSection extends StatelessWidget {
                 notes: notes,
               ),
             );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _SectionLabel('My review / 我的評價'),
-            const SizedBox(height: 8),
-            _ScoreRow(
-              value: current.myScore,
-              onChanged: (score) =>
-                  saveReview(score: score, notes: current.myNotes),
-            ),
-            const SizedBox(height: 12),
-            _SubLabel('Summary / 總結'),
-            const SizedBox(height: 6),
-            _RemarkBox(
-              text: current.myNotes,
-              title: 'Summary / 總結',
-              placeholder: 'Add a summary… / 加總結',
-              noun: 'summary',
-              hint: 'Overall: what did you think? Tips, dishes, prices…',
-              onSave: (notes) =>
-                  saveReview(score: current.myScore, notes: notes),
-            ),
-            const SizedBox(height: 16),
-            _SubLabel('Visit notes / 到訪筆記'),
-            _VisitNotes(place: current),
-          ],
+        return _Section(
+          title: 'My review',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _ScoreRow(
+                value: current.myScore,
+                onChanged: (score) =>
+                    saveReview(score: score, notes: current.myNotes),
+              ),
+              const SizedBox(height: AppSpace.md),
+              const _SubLabel('Summary / 總結'),
+              const SizedBox(height: AppSpace.sm),
+              _RemarkBox(
+                text: current.myNotes,
+                placeholder: 'Add a summary… / 加總結',
+                noun: 'summary',
+                hint: 'Overall: what did you think? Tips, dishes, prices…',
+                onSave: (notes) =>
+                    saveReview(score: current.myScore, notes: notes),
+              ),
+              const SizedBox(height: AppSpace.lg),
+              const _SubLabel('Visit notes / 到訪筆記'),
+              _VisitNotes(place: current),
+            ],
+          ),
         );
       },
     );
@@ -1495,14 +1778,14 @@ class _VisitNotes extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final note in notes) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
           _VisitNoteTile(place: place, note: note),
         ],
-        const SizedBox(height: 4),
+        const SizedBox(height: AppSpace.xs),
         TextButton.icon(
           onPressed: () => _add(context),
           style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
             minimumSize: const Size(48, 48),
             alignment: Alignment.centerLeft,
           ),
@@ -1542,16 +1825,17 @@ class _VisitNoteTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Dismissible(
       key: ValueKey(note.id),
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: Alignment.centerRight,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
         decoration: BoxDecoration(
           color: scheme.errorContainer,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppRadius.smAll,
         ),
         child: Icon(Icons.delete_outline, color: scheme.onErrorContainer),
       ),
@@ -1563,14 +1847,14 @@ class _VisitNoteTile extends StatelessWidget {
             'Tap to edit.',
         child: InkWell(
           onTap: () => _edit(context),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppRadius.smAll,
           child: ExcludeSemantics(
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(AppSpace.md),
               decoration: BoxDecoration(
                 color: scheme.surface,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: AppRadius.smAll,
                 border: Border.all(color: scheme.outlineVariant),
               ),
               child: Column(
@@ -1578,19 +1862,17 @@ class _VisitNoteTile extends StatelessWidget {
                 children: [
                   Text(
                     _formatDate(note.createdAt),
-                    style: TextStyle(
-                      fontSize: 12,
+                    style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpace.xs),
                   Text(
                     note.text,
-                    style: TextStyle(
-                      fontSize: 14,
+                    style: theme.textTheme.bodyMedium?.copyWith(
                       height: 1.5,
-                      color: scheme.onSurfaceVariant.withValues(alpha: 0.85),
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -1668,16 +1950,15 @@ class _VisitNoteTile extends StatelessWidget {
   }
 }
 
-/// The note box under a score picker — "My review"'s Summary and a shared
-/// board's "Your rating" remark. Tapping opens a [_TextDialog] titled
-/// [title]; [onSave] gets the trimmed text on Save (nothing on Cancel).
-/// When not [enabled], shows [disabledHint] (pointing up at the stars) and
-/// ignores taps.
-class _RemarkBox extends StatelessWidget {
+/// The note field under a score picker — "My review"'s Summary and a shared
+/// board's "Your rating" remark. Edited inline (no dialog): [onSave] gets
+/// the trimmed text when the keyboard's Done is tapped or the field loses
+/// focus, and only if it changed. When not [enabled], shows [disabledHint]
+/// (pointing up at the stars) and ignores taps.
+class _RemarkBox extends StatefulWidget {
   const _RemarkBox({
     required this.text,
     required this.onSave,
-    required this.title,
     required this.placeholder,
     required this.noun,
     required this.hint,
@@ -1689,97 +1970,124 @@ class _RemarkBox extends StatelessWidget {
   final String text;
   final Future<void> Function(String notes) onSave;
 
-  /// Dialog title, e.g. "Summary / 總結".
-  final String title;
-
-  /// Shown in the box while [text] is empty.
+  /// Shown in the field while [text] is empty.
   final String placeholder;
 
   /// Screen-reader noun: "Add a [noun]" / "Edit [noun]".
   final String noun;
 
-  /// The dialog's text-field hint.
+  /// Longer prompt, read out by screen readers after the label.
   final String hint;
   final bool enabled;
   final String? disabledHint;
   final String? disabledSemantics;
 
   @override
+  State<_RemarkBox> createState() => _RemarkBoxState();
+}
+
+class _RemarkBoxState extends State<_RemarkBox> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.text,
+  );
+  final FocusNode _focus = FocusNode();
+  Timer? _liftTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocus);
+  }
+
+  @override
+  void didUpdateWidget(_RemarkBox old) {
+    super.didUpdateWidget(old);
+    // Follow saved text coming back from the store, but never while the
+    // user is typing.
+    if (!_focus.hasFocus && widget.text != _controller.text.trim()) {
+      _controller.text = widget.text;
+    }
+  }
+
+  @override
+  void dispose() {
+    _liftTimer?.cancel();
+    _focus
+      ..removeListener(_onFocus)
+      ..dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onFocus() {
+    _liftTimer?.cancel();
+    if (_focus.hasFocus) {
+      // The sheet ignores the keyboard; lift the field above it once it is up.
+      _liftTimer = Timer(const Duration(milliseconds: 350), () {
+        if (mounted && _focus.hasFocus) {
+          Scrollable.ensureVisible(
+            context,
+            alignment: 0.2,
+            duration: const Duration(milliseconds: 200),
+          );
+        }
+      });
+    } else {
+      _commit();
+    }
+  }
+
+  void _commit() {
+    final text = _controller.text.trim();
+    if (_controller.text != text) _controller.text = text;
+    if (text == widget.text.trim()) return;
+    widget.onSave(text);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final empty = text.isEmpty;
-    final muted = scheme.onSurfaceVariant.withValues(alpha: 0.6);
-    // Always a visible box under the stars — the old "Add notes" text button
-    // was easy to miss. Tapping opens [_TextDialog]; the sheet itself
-    // ignores keyboard insets, so an inline TextField would sit under it.
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final enabled = widget.enabled;
     return Semantics(
-      button: enabled,
-      enabled: enabled,
+      hint: enabled ? widget.hint : null,
       label: !enabled
-          ? (disabledSemantics ?? disabledHint ?? noun)
-          : empty
-          ? 'Add a $noun'
-          : 'Edit $noun',
-      child: InkWell(
-        onTap: enabled ? () => _editNotes(context) : null,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          width: double.infinity,
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: scheme.outlineVariant),
+          ? (widget.disabledSemantics ?? widget.disabledHint ?? widget.noun)
+          : widget.text.isEmpty
+          ? 'Add a ${widget.noun}'
+          : 'Edit ${widget.noun}',
+      child: TextField(
+        controller: _controller,
+        focusNode: _focus,
+        enabled: enabled,
+        minLines: 2,
+        maxLines: 6,
+        maxLength: 1000,
+        buildCounter:
+            (_, {required currentLength, required isFocused, maxLength}) =>
+                null,
+        keyboardType: TextInputType.multiline,
+        textInputAction: TextInputAction.done,
+        textCapitalization: TextCapitalization.sentences,
+        onSubmitted: (_) => _focus.unfocus(),
+        onTapOutside: (_) => _focus.unfocus(),
+        style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+        decoration: InputDecoration(
+          hintText: enabled ? widget.placeholder : (widget.disabledHint ?? ''),
+          hintStyle: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!enabled) ...[
-                // Nudge: the stars right above are what unlocks this box.
-                Icon(Icons.arrow_upward, size: 18, color: muted),
-                const SizedBox(width: 6),
-              ],
-              Expanded(
-                child: Text(
-                  !enabled
-                      ? (disabledHint ?? '')
-                      : empty
-                      ? placeholder
-                      : text,
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1.5,
-                    color: empty || !enabled
-                        ? muted
-                        : scheme.onSurfaceVariant.withValues(alpha: 0.85),
-                  ),
-                ),
-              ),
-              if (enabled) ...[
-                const SizedBox(width: 8),
-                Icon(
-                  empty ? Icons.edit_note : Icons.edit_outlined,
+          prefixIcon: enabled ? null : const Icon(Icons.arrow_upward, size: 18),
+          suffixIcon: enabled
+              ? Icon(
+                  widget.text.isEmpty ? Icons.edit_note : Icons.edit_outlined,
                   size: 18,
-                  color: muted,
-                ),
-              ],
-            ],
-          ),
+                  color: scheme.onSurfaceVariant,
+                )
+              : null,
         ),
       ),
     );
-  }
-
-  Future<void> _editNotes(BuildContext context) async {
-    final result = await showDialog<_TextResult>(
-      context: context,
-      builder: (_) => _TextDialog(title: title, hint: hint, initialText: text),
-    );
-    // The dialog already popped itself before returning — no BuildContext
-    // use after this await, so no `mounted` check is needed here.
-    if (result == null) return;
-    await onSave(result.text);
   }
 }
 
@@ -1860,79 +2168,6 @@ class _TextDialogState extends State<_TextDialog> {
   }
 }
 
-class _IconAction extends StatelessWidget {
-  const _IconAction({
-    required this.icon,
-    required this.onTap,
-    this.tooltip,
-    this.isSelected = false,
-  });
-
-  final IconData icon;
-  final VoidCallback onTap;
-  final String? tooltip;
-  final bool isSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 6),
-      child: IconButton.filledTonal(
-        onPressed: onTap,
-        tooltip: tooltip,
-        isSelected: isSelected,
-        icon: Icon(icon, size: 20),
-        style: IconButton.styleFrom(
-          backgroundColor: Theme.of(
-            context,
-          ).colorScheme.surfaceContainerHighest,
-          padding: const EdgeInsets.all(12),
-        ),
-      ),
-    );
-  }
-}
-
-/// "Delete find" at the foot of the user's own place page: confirms, closes
-/// the sheet, then deletes with an UNDO SnackBar on the screen underneath
-/// ([deleteFindWithUndo]).
-class _DeleteFindButton extends StatelessWidget {
-  const _DeleteFindButton({required this.place, this.hostMessenger});
-
-  final Place place;
-  final ScaffoldMessengerState? hostMessenger;
-
-  Future<void> _delete(BuildContext context) async {
-    final navigator = Navigator.of(context);
-    final messenger = hostMessenger ?? ScaffoldMessenger.of(navigator.context);
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Delete “${place.name}”?',
-      body: 'It’s removed from Saved and from all your boards.',
-      action: 'Delete',
-    );
-    if (!confirmed || !context.mounted) return;
-    HapticFeedback.mediumImpact();
-    navigator.pop();
-    await deleteFindWithUndo(messenger, place);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final error = Theme.of(context).colorScheme.error;
-    return TextButton.icon(
-      onPressed: () => _delete(context),
-      icon: const Icon(Icons.delete_outline, size: 18),
-      label: const Text('Delete find'),
-      style: TextButton.styleFrom(
-        foregroundColor: error,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        minimumSize: const Size(double.infinity, 0),
-      ),
-    );
-  }
-}
-
 /// [builder] with the current [place] — live from [PlaceStore] for the
 /// user's own place (details arrive in the background), the given copy as
 /// is for a [shared]-board place (never reads PlaceStore, see
@@ -1963,33 +2198,17 @@ class _UnconfirmedLocation extends StatelessWidget {
   final bool shared;
   final LatLng Function()? currentMapCenter;
 
-  Future<void> _fix(BuildContext context, Place current) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final fixed = await showFixLocationDialog(
-      context,
-      current,
-      currentMapCenter: currentMapCenter,
-    );
-    if (fixed == null) return;
-    await _saveOrWarn(
-      messenger,
-      () => PlaceStore.instance.setLocation(
-        current.id,
-        fixed.location,
-        address: fixed.address,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return _liveOrShared(place, shared, (context, current) {
       if (current.locationConfirmed) return const SizedBox.shrink();
       return Padding(
-        padding: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.only(top: AppSpace.sm),
         child: shared
             ? const LocationUnconfirmedBadge(fixable: false)
-            : LocationUnconfirmedBadge(onTap: () => _fix(context, current)),
+            : LocationUnconfirmedBadge(
+                onTap: () => _fixLocation(context, current, currentMapCenter),
+              ),
       );
     });
   }
@@ -2013,8 +2232,7 @@ class _NativeName extends StatelessWidget {
         padding: const EdgeInsets.only(top: 2),
         child: Text(
           native,
-          style: TextStyle(
-            fontSize: 16,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
@@ -2023,7 +2241,7 @@ class _NativeName extends StatelessWidget {
   }
 }
 
-/// "Details / 詳情": the AI-filled [Place.details] — price level (¥¥ / $$
+/// "Details": the AI-filled [Place.details] — price level (¥¥ / $$
 /// by country), opening hours, must-try chips and tag chips — with a small
 /// "✨ AI" marker. On the user's own place there's a "Refresh details"
 /// action (re-runs [PlaceEnricher.refresh]); a shared-board copy shows the
@@ -2064,69 +2282,57 @@ class _DetailsSectionState extends State<_DetailsSection> {
       if ((details == null || details.isEmpty) && !canRefresh) {
         return const SizedBox.shrink();
       }
-      final scheme = Theme.of(context).colorScheme;
-      return Padding(
-        padding: const EdgeInsets.only(top: 18),
+      final theme = Theme.of(context);
+      final scheme = theme.colorScheme;
+      return _Section(
+        title: 'Details',
+        titleTrailing: Semantics(
+          label: 'AI generated',
+          child: ExcludeSemantics(
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.sm - 2,
+                vertical: 2,
+              ),
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: 0.12),
+                borderRadius: AppRadius.smAll,
+              ),
+              child: Text(
+                '✨ AI',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: scheme.primary,
+                ),
+              ),
+            ),
+          ),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                _SectionLabel('Details / 詳情'),
-                const SizedBox(width: 8),
-                Semantics(
-                  label: 'AI generated',
-                  child: ExcludeSemantics(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '✨ AI',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.primary,
-                        ),
-                      ),
-                    ),
-                  ),
+            if (canRefresh)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _refreshing ? null : () => _refresh(current),
+                  icon: _refreshing
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh, size: 16),
+                  label: const Text('Refresh details'),
                 ),
-                const Spacer(),
-                if (canRefresh)
-                  TextButton.icon(
-                    onPressed: _refreshing ? null : () => _refresh(current),
-                    icon: _refreshing
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh, size: 16),
-                    label: const Text('Refresh details'),
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      textStyle: const TextStyle(fontSize: 12.5),
-                    ),
-                  ),
-              ],
-            ),
+              ),
             if (details == null || details.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  details == null
-                      ? 'Not filled in yet / 尚未填寫'
-                      : 'Nothing found / 沒有資料',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: scheme.onSurfaceVariant,
-                  ),
+              Text(
+                details == null
+                    ? 'Not filled in yet / 尚未填寫'
+                    : 'Nothing found / 沒有資料',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
               )
             else ...[
@@ -2140,12 +2346,12 @@ class _DetailsSectionState extends State<_DetailsSection> {
               if (details.openingHours case final hours?)
                 _InfoRow(icon: Icons.schedule, text: hours),
               if (details.mustTry.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.sm),
                 const _SubLabel('Must try / 必試'),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.sm),
                 Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.sm,
                   children: [
                     for (final item in details.mustTry)
                       _Pill(color: scheme.primary, label: item),
@@ -2153,25 +2359,24 @@ class _DetailsSectionState extends State<_DetailsSection> {
                 ),
               ],
               if (details.tags.isNotEmpty) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpace.md),
                 Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.sm,
                   children: [
                     for (final tag in details.tags)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
+                          horizontal: AppSpace.sm,
+                          vertical: AppSpace.xs,
                         ),
                         decoration: BoxDecoration(
                           border: Border.all(color: scheme.outlineVariant),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: AppRadius.smAll,
                         ),
                         child: Text(
                           '#$tag',
-                          style: TextStyle(
-                            fontSize: 11.5,
+                          style: theme.textTheme.labelSmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
@@ -2238,19 +2443,16 @@ class _OriginalCaptionState extends State<_OriginalCaption> {
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(AppSpace.md),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(14),
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              borderRadius: AppRadius.smAll,
             ),
             child: Text(
               showTranslation ? translation : caption,
-              style: TextStyle(
-                fontSize: 14,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 height: 1.6,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ),
@@ -2263,10 +2465,6 @@ class _OriginalCaptionState extends State<_OriginalCaption> {
                     ? 'Show original / 顯示原文'
                     : 'Translate caption / 翻譯',
               ),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                textStyle: const TextStyle(fontSize: 12.5),
-              ),
             ),
         ],
       );
@@ -2274,29 +2472,85 @@ class _OriginalCaptionState extends State<_OriginalCaption> {
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
+/// One collapsible block of the place page ("About", "Details", "My
+/// review", "Original caption"): a ≥48dp header row with a chevron, and the
+/// [child] built only while open — so the sheet stays short by default and
+/// collapsed sections cost nothing to lay out. [titleTrailing] sits right
+/// after the title (e.g. the "✨ AI" marker).
+class _Section extends StatefulWidget {
+  const _Section({
+    required this.title,
+    required this.child,
+    this.titleTrailing,
+    this.initiallyExpanded = false,
+  });
 
-  final String text;
+  final String title;
+  final Widget? titleTrailing;
+  final Widget child;
+  final bool initiallyExpanded;
+
+  @override
+  State<_Section> createState() => _SectionState();
+}
+
+class _SectionState extends State<_Section> {
+  late bool _open = widget.initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text.toUpperCase(),
-      style: TextStyle(
-        fontSize: 11.5,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
-        color: Theme.of(
-          context,
-        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-      ),
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 1),
+        Semantics(
+          button: true,
+          expanded: _open,
+          child: InkWell(
+            onTap: () => setState(() => _open = !_open),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      widget.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (widget.titleTrailing case final trailing?) ...[
+                    const SizedBox(width: AppSpace.sm),
+                    trailing,
+                  ],
+                  const Spacer(),
+                  AnimatedRotation(
+                    turns: _open ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 150),
+                    child: Icon(
+                      Icons.keyboard_arrow_down,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_open)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpace.md),
+            child: widget.child,
+          ),
+      ],
     );
   }
 }
 
 /// Small heading inside a section ("Summary", "Visit notes", "Your
-/// rating") — sentence case, unlike [_SectionLabel]'s all caps.
+/// rating") — sentence case.
 class _SubLabel extends StatelessWidget {
   const _SubLabel(this.text);
 
@@ -2304,12 +2558,12 @@ class _SubLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Text(
       text,
-      style: TextStyle(
-        fontSize: 13,
+      style: theme.textTheme.titleSmall?.copyWith(
         fontWeight: FontWeight.w700,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        color: theme.colorScheme.onSurfaceVariant,
       ),
     );
   }
@@ -2324,55 +2578,25 @@ class _InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.xs + 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
             icon,
             size: 18,
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppSpace.md),
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(fontSize: 14, height: 1.4),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(height: 1.4),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _OpenInMapsButton extends StatelessWidget {
-  const _OpenInMapsButton({required this.place});
-
-  final Place place;
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: () async {
-        // "Open in Google Maps" is just a URL — no API key, no billing.
-        final ok = await launchUrl(
-          place.googleMapsUrl,
-          mode: LaunchMode.externalApplication,
-        );
-        if (!ok && context.mounted) {
-          showError(context, 'open Google Maps');
-        }
-      },
-      icon: const Icon(Icons.map_outlined, size: 18),
-      label: const Text('Open in Google Maps / 在 Google 地圖中開啟'),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: Theme.of(context).colorScheme.onSurface,
-        side: BorderSide(color: Theme.of(context).colorScheme.outline),
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        minimumSize: const Size(double.infinity, 0),
       ),
     );
   }

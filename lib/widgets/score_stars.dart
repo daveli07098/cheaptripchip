@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Amber/gold used for the user's own rating — [AppTheme.scoreGold], the
-/// same gold as the detail sheet's award pill.
-const Color _scoreGold = AppTheme.scoreGold;
-
 /// Interactive 5-star / 10-point "my review" rating picker.
 ///
 /// Each star represents two points: tapping the left half of star `i` sets
@@ -65,7 +61,7 @@ class ScoreStars extends StatelessWidget {
         children: [
           for (var i = 1; i <= _starCount; i++)
             _Star(star: i, value: value, onTap: _handleTap),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpace.sm),
           // The container Semantics node above already carries the score as
           // its `value` — exclude this Text from the tree so it doesn't get
           // merged in too (a screen reader would otherwise read the label
@@ -73,8 +69,7 @@ class ScoreStars extends StatelessWidget {
           ExcludeSemantics(
             child: Text(
               label,
-              style: TextStyle(
-                fontSize: 13,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
@@ -129,7 +124,11 @@ class _Star extends StatelessWidget {
       child: SizedBox(
         width: ScoreStars._starTapSize,
         height: ScoreStars._starTapSize,
-        child: Icon(icon, size: ScoreStars._starIconSize, color: _scoreGold),
+        child: Icon(
+          icon,
+          size: ScoreStars._starIconSize,
+          color: AppColors.of(context).rating,
+        ),
       ),
     );
   }
@@ -152,26 +151,32 @@ class ScoreBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final gold = AppColors.of(context).rating;
     return Semantics(
       label: semanticsLabel ?? 'Your score $score out of 10',
       child: ExcludeSemantics(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.sm - 1,
+            vertical: 2,
+          ),
           decoration: BoxDecoration(
-            color: _scoreGold.withValues(alpha: 0.18),
-            borderRadius: BorderRadius.circular(8),
+            color: gold.withValues(alpha: 0.18),
+            borderRadius: AppRadius.smAll,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.star, size: 12, color: _scoreGold),
+              Icon(Icons.star, size: 14, color: gold),
               const SizedBox(width: 3),
+              // Gold text on its own light tint is too faint; the star
+              // carries the colour, the number uses the body text colour.
               Text(
                 '$score/10',
-                style: const TextStyle(
-                  fontSize: 12,
+                style: theme.textTheme.labelSmall?.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: _scoreGold,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
             ],

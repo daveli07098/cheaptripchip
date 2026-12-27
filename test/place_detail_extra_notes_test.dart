@@ -9,6 +9,7 @@ import 'package:cheaptripchip/screens/place_detail_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'fakes/open_section.dart';
 
 const _place = Place(
   id: 'notes-test-1',
@@ -51,6 +52,7 @@ void main() {
   ) async {
     await PlaceStore.instance.add(_place);
     await _pump(tester);
+    await openSection(tester, 'My review');
 
     expect(find.text('Add a visit note / 加到訪筆記'), findsOneWidget);
 
@@ -60,7 +62,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Add a visit note / 加到訪筆記'), findsWidgets);
-    await tester.enterText(find.byType(TextField), '2nd visit: even better');
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      '2nd visit: even better',
+    );
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
@@ -74,6 +82,7 @@ void main() {
     await PlaceStore.instance.add(_place);
     await PlaceStore.instance.addNote(_place.id, 'original text');
     await _pump(tester);
+    await openSection(tester, 'My review');
 
     await tester.ensureVisible(find.text('original text'));
     await tester.pumpAndSettle();
@@ -81,7 +90,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Edit visit note / 編輯到訪筆記'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'updated text');
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'updated text',
+    );
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
@@ -96,6 +111,7 @@ void main() {
     await PlaceStore.instance.add(_place);
     await PlaceStore.instance.addNote(_place.id, 'delete me');
     await _pump(tester);
+    await openSection(tester, 'My review');
 
     await tester.ensureVisible(find.text('delete me'));
     await tester.pumpAndSettle();
