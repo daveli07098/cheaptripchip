@@ -16,16 +16,16 @@ void main() {
   });
 
   testWidgets(
-    'Boards tab shows a "New board" FAB; Saved tab keeps "Add a find"',
+    'Boards tab shows a "New board" FAB; Saved tab keeps "Add a place"',
     (tester) async {
       await tester.pumpWidget(const MaterialApp(home: HomeShell()));
       await tester.pumpAndSettle();
 
-      // Saved tab (index 1): unchanged "Add a find" FAB.
+      // Saved tab (index 1): unchanged "Add a place" FAB.
       await tester.tap(find.widgetWithText(NavigationDestination, 'Saved'));
       await tester.pumpAndSettle();
       expect(
-        find.widgetWithText(FloatingActionButton, 'Add a find'),
+        find.widgetWithText(FloatingActionButton, 'Add a place'),
         findsOneWidget,
       );
       expect(
@@ -33,7 +33,7 @@ void main() {
         findsNothing,
       );
 
-      // Boards tab (index 2): "New board" FAB, not "Add a find".
+      // Boards tab (index 2): "New board" FAB, not "Add a place".
       await tester.tap(find.widgetWithText(NavigationDestination, 'Boards'));
       await tester.pumpAndSettle();
       expect(
@@ -41,7 +41,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.widgetWithText(FloatingActionButton, 'Add a find'),
+        find.widgetWithText(FloatingActionButton, 'Add a place'),
         findsNothing,
       );
 

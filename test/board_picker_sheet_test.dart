@@ -95,8 +95,8 @@ void main() {
 
     expect(BoardStore.instance.containsPlace(board.id, place.id), isTrue);
     expect(find.text('Added to Trip board'), findsOneWidget);
-    // The picker sheet (its "Add to board" title) is still showing.
-    expect(find.text('Add to board'), findsOneWidget);
+    // The picker sheet (its "Add to folder" title) is still showing.
+    expect(find.text('Add to folder'), findsOneWidget);
 
     // Let the SnackBar's timer finish so no pending-timer failure at
     // teardown.
@@ -125,14 +125,14 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('"New board…" opens the shared name + emoji dialog and '
+  testWidgets('"New folder…" opens the shared name + emoji dialog and '
       'creates the board with the place already added and checked', (
     tester,
   ) async {
     final place = _place(4);
     await _open(tester, place);
 
-    await tester.tap(find.text('New board…'));
+    await tester.tap(find.text('New folder…'));
     await _settle(tester);
     expect(find.byType(NewBoardDialog), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Osaka trip');
@@ -151,13 +151,13 @@ void main() {
       find.widgetWithText(CheckboxListTile, board.name),
     );
     expect(tile.value, isTrue);
-    expect(find.text('Add to board'), findsOneWidget); // sheet still open
+    expect(find.text('Add to folder'), findsOneWidget); // sheet still open
     expect(find.text('Added to Osaka trip'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('"New board…" in move mode creates an empty board and returns '
+  testWidgets('"New folder…" in move mode creates an empty board and returns '
       'it as the target', (tester) async {
     final place = _place(5);
     Board? picked;
@@ -181,7 +181,7 @@ void main() {
     await tester.tap(find.text('open'));
     await _settle(tester);
 
-    await tester.tap(find.text('New board…'));
+    await tester.tap(find.text('New folder…'));
     await _settle(tester);
     await tester.enterText(find.byType(TextField), 'Nara');
     await tester.pump();
@@ -196,8 +196,8 @@ void main() {
   test('addToBoardLabel: none / one / many', () {
     const boardA = Board(id: 'a', name: 'Trip A', emoji: '📌', sections: []);
     const boardB = Board(id: 'b', name: 'Trip B', emoji: '📌', sections: []);
-    expect(addToBoardLabel(const []), 'Add to board');
+    expect(addToBoardLabel(const []), 'Add to folder');
     expect(addToBoardLabel(const [boardA]), 'In Trip A');
-    expect(addToBoardLabel(const [boardA, boardB]), 'In 2 boards');
+    expect(addToBoardLabel(const [boardA, boardB]), 'In 2 folders');
   });
 }

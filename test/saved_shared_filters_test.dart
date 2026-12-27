@@ -84,7 +84,7 @@ void main() {
 
     // The same Filters drawer opens from the Saved pill.
     expect(
-      find.widgetWithText(FloatingActionButton, 'Add a find').hitTestable(),
+      find.widgetWithText(FloatingActionButton, 'Add a place').hitTestable(),
       findsOneWidget,
     );
     await tester.tap(find.byTooltip('Filters'));
@@ -92,7 +92,7 @@ void main() {
     expect(inDrawer(find.text('Categories')), findsOneWidget);
     // The drawer's scrim covers the Saved tab's FAB.
     expect(
-      find.widgetWithText(FloatingActionButton, 'Add a find').hitTestable(),
+      find.widgetWithText(FloatingActionButton, 'Add a place').hitTestable(),
       findsNothing,
     );
     await tester.tap(inDrawer(find.text('All')).first);

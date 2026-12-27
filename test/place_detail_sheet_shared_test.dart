@@ -113,7 +113,7 @@ void main() {
     expect(find.byIcon(Icons.edit_outlined), findsNothing);
     expect(find.text('MY REVIEW / 我的評價'), findsNothing);
     expect(find.text('My secret notes'), findsNothing);
-    expect(find.text('Add to board'), findsNothing);
+    expect(find.text('Add to folder'), findsNothing);
 
     // Same id as the user's own Saved place -> already saved.
     expect(find.text('In your places'), findsOneWidget);

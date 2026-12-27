@@ -3,7 +3,9 @@ import 'package:cheaptripchip/data/local_repositories.dart';
 import 'package:cheaptripchip/data/mock_data.dart';
 import 'package:cheaptripchip/data/place_store.dart';
 import 'package:cheaptripchip/models/place.dart';
+import 'package:cheaptripchip/screens/folder_screen.dart';
 import 'package:cheaptripchip/screens/home_shell.dart';
+import 'package:cheaptripchip/widgets/folder_tile.dart';
 import 'package:cheaptripchip/widgets/place_card.dart';
 import 'package:cheaptripchip/widgets/place_preview_card.dart';
 import 'package:flutter/material.dart';
@@ -85,6 +87,32 @@ void main() {
     expectShown(tester, place);
   });
 
+  testWidgets('place page "Show on map" from a folder page closes both and '
+      'keeps the shell', (tester) async {
+    final place = MockData.places[2]; // p3, on "Coffee & Quiet"
+    await tester.pumpWidget(const MaterialApp(home: HomeShell()));
+    await tester.pumpAndSettle();
+    await tester.tap(_foldersTab());
+    await tester.pumpAndSettle();
+    await _openFolder(tester, 'Coffee & Quiet');
+    await tester.tap(find.widgetWithText(PlaceCard, place.name).last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byTooltip('Show on map'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byType(FolderScreen), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expectShown(tester, place);
+  });
+
   testWidgets('a board row ⋮ "Show on map" clears a search that hid it', (
     tester,
   ) async {
@@ -95,13 +123,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 of $total places'), findsOneWidget);
 
-    await openTab(tester, 'Boards');
-    await tester.tap(find.text('Coffee & Quiet'));
+    await tester.tap(_foldersTab());
     await tester.pumpAndSettle();
+    await _openFolder(tester, 'Coffee & Quiet');
     await tester.tap(
       find
           .descendant(
-            of: find.widgetWithText(ListTile, place.name).last,
+            of: find.widgetWithText(PlaceCard, place.name).last,
             matching: find.byTooltip('Place options'),
           )
           .first,
@@ -110,7 +138,31 @@ void main() {
     await tester.tap(find.text('Show on map').last);
     await tester.pumpAndSettle();
 
+    // The folder page closed on the way to the map.
+    expect(find.byType(FolderScreen), findsNothing);
     expect(find.text('$total of $total places'), findsOneWidget);
     expectShown(tester, place);
   });
+}
+
+/// The Folders tab — still labelled "Boards" until the shell is renamed.
+Finder _foldersTab() {
+  final folders = find.widgetWithText(NavigationDestination, 'Folders');
+  return folders.evaluate().isNotEmpty
+      ? folders
+      : find.widgetWithText(NavigationDestination, 'Boards');
+}
+
+/// Taps [name]'s tile in the Folders grid, opening its folder page.
+Future<void> _openFolder(WidgetTester tester, String name) async {
+  // Tap the tile itself (its centre), scrolled into view: its caption
+  // can sit under the navigation bar.
+  final tile = find.ancestor(
+    of: find.textContaining(name),
+    matching: find.byType(FolderTile),
+  );
+  await tester.ensureVisible(tile);
+  await tester.pumpAndSettle();
+  await tester.tap(tile);
+  await tester.pumpAndSettle();
 }

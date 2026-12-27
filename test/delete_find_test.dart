@@ -8,6 +8,7 @@ import 'package:cheaptripchip/data/photo_store.dart';
 import 'package:cheaptripchip/data/place_store.dart';
 import 'package:cheaptripchip/models/place.dart';
 import 'package:cheaptripchip/screens/home_shell.dart';
+import 'package:cheaptripchip/widgets/folder_tile.dart';
 import 'package:cheaptripchip/widgets/place_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,12 @@ void main() {
   }
 
   Finder card(String name) => find.widgetWithText(PlaceCard, name);
+
+  /// The Folders tab — still labelled "Boards" until the shell is renamed.
+  Future<void> openFolders(WidgetTester tester) async {
+    final folders = find.widgetWithText(NavigationDestination, 'Folders');
+    await openTab(tester, folders.evaluate().isNotEmpty ? 'Folders' : 'Boards');
+  }
 
   group('Saved tab swipe', () {
     testWidgets('deletes the find off Saved and its boards; UNDO restores', (
@@ -115,11 +122,12 @@ void main() {
   ) async {
     await PlaceStore.instance.add(_fresh);
     await pumpShell(tester);
-    await openTab(tester, 'Boards');
-    await tester.tap(find.text('Inbox'));
+    await openFolders(tester);
+    expect(find.text('1 new place to sort'), findsOneWidget);
+    await tester.tap(find.text('Sort'));
     await tester.pumpAndSettle();
 
-    final row = find.widgetWithText(ListTile, _fresh.name);
+    final row = card(_fresh.name);
     await tester.drag(row, const Offset(-120, 0));
     await tester.pump();
     // The swipe background says Delete, not Remove.
@@ -135,19 +143,27 @@ void main() {
     await tester.tap(find.text('UNDO'));
     await tester.pumpAndSettle();
     expect(PlaceStore.instance.byIdOrNull(_fresh.id), isNotNull);
-    expect(find.text('Inbox'), findsOneWidget);
+    expect(card(_fresh.name), findsOneWidget);
   });
 
   testWidgets('personal board rows still swipe to Remove from the board', (
     tester,
   ) async {
     await pumpShell(tester);
-    await openTab(tester, 'Boards');
-    await tester.tap(find.text('Coffee & Quiet'));
+    await openFolders(tester);
+    // Tap the tile itself (its centre), scrolled into view: its caption
+    // can sit under the navigation bar.
+    final tile = find.ancestor(
+      of: find.textContaining('Coffee & Quiet'),
+      matching: find.byType(FolderTile),
+    );
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
     await tester.pumpAndSettle();
 
     final name = MockData.places[2].name; // p3, in Cafés
-    final row = find.widgetWithText(ListTile, name).last;
+    final row = card(name).last;
     await tester.drag(row, const Offset(-600, 0));
     await tester.pumpAndSettle();
 

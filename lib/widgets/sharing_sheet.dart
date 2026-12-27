@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import '../data/shared_board_store.dart';
 import '../models/shared_board.dart';
 import '../services/board_invite_link.dart';
+import '../theme/app_theme.dart';
 import '../utils/plural.dart';
 import 'confirm_dialog.dart';
 import 'share_or_report.dart';
@@ -31,7 +32,7 @@ class SharingSheet extends StatelessWidget {
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
       ),
       builder: (_) => SharingSheet(boardId: boardId),
     );
@@ -49,7 +50,7 @@ class SharingSheet extends StatelessWidget {
           return const SafeArea(
             child: Padding(
               padding: EdgeInsets.all(24),
-              child: Text('This board is no longer shared with you.'),
+              child: Text('This folder is no longer shared with you.'),
             ),
           );
         }
@@ -69,10 +70,7 @@ class SharingSheet extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
                     isOwner ? 'Share “${board.name}”' : board.name,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
                 Padding(
@@ -103,7 +101,7 @@ class SharingSheet extends StatelessWidget {
                       ),
                     ),
                     subtitle: const Text(
-                      'Turns it back into your own board. Others lose access.',
+                      'Turns it back into your own folder. Others lose access.',
                     ),
                     onTap: () => _stopSharing(context, board),
                   )
@@ -114,7 +112,7 @@ class SharingSheet extends StatelessWidget {
                       color: Theme.of(context).colorScheme.error,
                     ),
                     title: Text(
-                      'Leave board',
+                      'Leave folder',
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.error,
                       ),
@@ -145,13 +143,9 @@ class SharingSheet extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
       child: Text(
         text.toUpperCase(),
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
           letterSpacing: 0.6,
-          color: Theme.of(
-            context,
-          ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
     );
@@ -197,7 +191,9 @@ class SharingSheet extends StatelessWidget {
           child: Text(
             'People who open the link and sign in join as '
             '“${board.linkRole!.label}”.',
-            style: TextStyle(color: muted, fontSize: 13),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: muted),
           ),
         ),
         Padding(
@@ -297,7 +293,7 @@ class SharingSheet extends StatelessWidget {
     await shareOrReport(
       context,
       ShareParams(
-        text: 'Join my board “${board.name}” on CheapTripChip:\n$link',
+        text: 'Join my folder “${board.name}” on CheapTripChip:\n$link',
         subject: board.name,
       ),
     );
@@ -343,7 +339,7 @@ class SharingSheet extends StatelessWidget {
       context,
       title: 'Stop sharing “${board.name}”?',
       body:
-          'It becomes your own board again. Places others added are saved '
+          'It becomes your own folder again. Places others added are saved '
           'to your Saved list. Everyone else loses access.',
       action: 'Stop sharing',
     );

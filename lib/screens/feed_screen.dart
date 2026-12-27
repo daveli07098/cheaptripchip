@@ -6,13 +6,17 @@ import '../data/map_filter.dart';
 import '../data/place_filter_controller.dart';
 import '../data/place_store.dart';
 import '../data/shared_board_store.dart';
+import '../models/board.dart';
 import '../models/place.dart';
 import '../services/ai_search.dart';
+import '../services/trip_share.dart';
 import '../theme/app_theme.dart';
+import '../utils/folders.dart';
 import '../widgets/ai_results_chip.dart';
 import '../widgets/ask_suggestions.dart';
 import '../widgets/delete_find.dart';
 import '../widgets/empty_state_card.dart';
+import '../widgets/export_sheet.dart';
 import '../widgets/filter_chips.dart';
 import '../widgets/filter_drawer.dart';
 import '../widgets/onboarding_sheet.dart';
@@ -21,19 +25,32 @@ import '../widgets/place_search_pill.dart';
 import '../widgets/show_place_on_map.dart';
 import 'place_detail_sheet.dart';
 
-/// Saved feed (ANALYSIS.md §6): scrollable card list of all saves, narrowed
-/// by the SAME filters + search as the map ([PlaceFilterController], owned
-/// by the home shell) — the same search pill, Filters drawer and chips.
-/// Only the map's camera moves are map-only.
+/// All places (ANALYSIS.md §6; was the Saved tab): scrollable card list of
+/// every saved place, each tagged with its folder (or Inbox), narrowed by
+/// filters + search ([PlaceFilterController]) — the same search pill,
+/// Filters drawer and chips as the map. Only the map's camera moves are
+/// map-only.
+///
+/// Embedded in the shell it shares the map's filters; as a page pushed from
+/// Folders ([asPage]) it has its own AppBar with "Share all places".
 class FeedScreen extends StatefulWidget {
-  const FeedScreen({super.key, this.filters, this.onAddFind});
+  const FeedScreen({
+    super.key,
+    this.filters,
+    this.onAddFind,
+    this.asPage = false,
+  });
 
-  /// Shared with the map; null = a private one, e.g. in tests.
+  /// Shared with the map; null = a private one (the All places page, tests).
   final PlaceFilterController? filters;
 
-  /// The "Add a find" FAB; null hides it. It lives on this screen's own
+  /// The "Add a place" FAB; null hides it. It lives on this screen's own
   /// Scaffold (not the home shell's) so the Filters drawer's scrim covers it.
   final VoidCallback? onAddFind;
+
+  /// Pushed as the "All places" page: shows its own AppBar (title, back,
+  /// Share all places).
+  final bool asPage;
 
   @override
   State<FeedScreen> createState() => _FeedScreenState();
@@ -78,7 +95,7 @@ class _FeedScreenState extends State<FeedScreen> {
     );
   }
 
-  /// "Ask your places" from the Saved tab: "near me" is the map's last
+  /// "Ask your places" from All places: "near me" is the map's last
   /// visible centre ([PlaceFilterController.mapCenter]).
   void _ask(String question, BoardIndex boards) {
     _searchFocusNode.unfocus();
@@ -116,23 +133,55 @@ class _FeedScreenState extends State<FeedScreen> {
         );
         final filter = filters.filter;
         final results = _resultsFor(loaded, filter, boardIndex);
+        // Shared folders count for the tag too — same rule as Inbox.
+        final folders = [
+          ...BoardStore.instance.boards.value,
+          for (final shared in SharedBoardStore.instance.boards.value)
+            shared.board,
+        ];
         // An empty store shows its own "Add a find" button in the empty
         // state, so the FAB would only duplicate it.
         final emptyStore = loaded.isEmpty;
         return Scaffold(
           key: _scaffoldKey,
-          // The home shell's Scaffold already avoids the keyboard.
-          resizeToAvoidBottomInset: false,
+          appBar: widget.asPage
+              ? AppBar(
+                  // The Filters drawer would otherwise claim the leading
+                  // slot (a ☰); it opens from the search pill instead.
+                  leading: const BackButton(),
+                  title: const Text('All places'),
+                  actions: [
+                    IconButton(
+                      tooltip: 'Share all places',
+                      icon: const Icon(Icons.ios_share),
+                      onPressed: loaded.isEmpty
+                          ? null
+                          : () => ExportSheet.show(
+                              context,
+                              TripBundle(
+                                title: 'My saved places',
+                                places: List.of(loaded),
+                              ),
+                            ),
+                    ),
+                    const SizedBox(width: AppSpace.xs),
+                  ],
+                )
+              : null,
+          // The home shell's Scaffold already avoids the keyboard; as a page
+          // this Scaffold is the one that must.
+          resizeToAvoidBottomInset: widget.asPage,
           // Opens from the ☰ button only, same as the map.
           drawerEnableOpenDragGesture: false,
           floatingActionButton: widget.onAddFind == null || emptyStore
               ? null
               : FloatingActionButton.extended(
+                  // No hero: embedded in the shell's IndexedStack, a second
+                  // default-tag FAB (the shell's own) breaks every push.
+                  heroTag: null,
                   onPressed: widget.onAddFind,
-                  backgroundColor: AppTheme.coral,
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
                   icon: const Icon(Icons.add_link),
-                  label: const Text('Add a find'),
+                  label: const Text('Add a place'),
                 ),
           drawer: FilterDrawer(
             filters: filters,
@@ -142,7 +191,12 @@ class _FeedScreenState extends State<FeedScreen> {
           body: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  AppSpace.sm,
+                  AppSpace.lg,
+                  0,
+                ),
                 child: PlaceSearchPill(
                   controller: filters.search,
                   focusNode: _searchFocusNode,
@@ -161,19 +215,34 @@ class _FeedScreenState extends State<FeedScreen> {
                 focusNode: _searchFocusNode,
                 suggestions: filters.suggestionsFor(loaded),
                 onAsk: (question) => _ask(question, boardIndex),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  AppSpace.sm,
+                  AppSpace.lg,
+                  0,
+                ),
               ),
               ActiveFilterChips(
                 filters: filters,
                 index: index,
                 boardIndex: boardIndex,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  AppSpace.sm,
+                  AppSpace.lg,
+                  0,
+                ),
               ),
               AiResultsChip(
                 filters: filters,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  AppSpace.sm,
+                  AppSpace.lg,
+                  0,
+                ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpace.md),
               Expanded(
                 child: results.isEmpty
                     ? _EmptyState(
@@ -185,11 +254,17 @@ class _FeedScreenState extends State<FeedScreen> {
                         onAddFind: widget.onAddFind,
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpace.lg,
+                          0,
+                          AppSpace.lg,
+                          96,
+                        ),
                         itemCount: results.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppSpace.sm),
                         itemBuilder: (context, i) =>
-                            _dismissibleCard(context, results[i]),
+                            _dismissibleCard(context, results[i], folders),
                       ),
               ),
             ],
@@ -200,38 +275,42 @@ class _FeedScreenState extends State<FeedScreen> {
   }
 }
 
-/// Saved-tab card: tap opens the place page, the map button shows it on
-/// the map, and a swipe end-to-start deletes the find (with UNDO) — same
-/// look as the Boards tab's swipe-to-remove rows.
-Widget _dismissibleCard(BuildContext context, Place place) {
+/// All-places card: tap opens the place page, the map button shows it on
+/// the map, the tag names its folder (or Inbox), and a swipe end-to-start
+/// deletes the place (with UNDO) — same look as a folder's swipe-to-remove
+/// rows.
+Widget _dismissibleCard(
+  BuildContext context,
+  Place place,
+  List<Board> folders,
+) {
   final scheme = Theme.of(context).colorScheme;
   final showOnMap = ShowPlaceOnMap.maybeOf(context);
   // Grabbed per call: the optimistic delete rebuilds this list without the
   // card, so the card's context can't be used afterwards.
   void delete() => deleteFindWithUndo(ScaffoldMessenger.of(context), place);
+  final tag = folderTagFor(place.id, folders);
   return Dismissible(
     key: ValueKey('saved/${place.id}'),
     direction: DismissDirection.endToStart,
     background: Container(
-      // Matches the Card's default margin and the theme's 18dp corners.
-      margin: const EdgeInsets.all(4),
+      // Matches the Card's corners.
       decoration: BoxDecoration(
         color: scheme.error,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: AppRadius.mdAll,
       ),
       alignment: Alignment.centerRight,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.delete_outline, color: scheme.onError),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpace.sm),
           Text(
             'Delete',
-            style: TextStyle(
-              color: scheme.onError,
-              fontWeight: FontWeight.w600,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(color: scheme.onError),
           ),
         ],
       ),
@@ -241,12 +320,17 @@ Widget _dismissibleCard(BuildContext context, Place place) {
     // — pair it with an explicit custom action.
     child: Semantics(
       customSemanticsActions: {
-        CustomSemanticsAction(label: 'Delete find'): delete,
+        CustomSemanticsAction(label: 'Delete place'): delete,
       },
-      child: PlaceCard(
-        place: place,
-        onTap: () => PlaceDetailSheet.show(context, place),
-        onShowOnMap: showOnMap == null ? null : () => showOnMap(place),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: PlaceCard(
+          place: place,
+          folderLabel: tag.label,
+          folderIsInbox: tag.isInbox,
+          onTap: () => PlaceDetailSheet.show(context, place),
+          onShowOnMap: showOnMap == null ? null : () => showOnMap(place),
+        ),
       ),
     ),
   );
@@ -259,7 +343,7 @@ class _EmptyState extends StatelessWidget {
   /// from a genuinely empty store.
   final bool narrowed;
 
-  /// The "Add a find" action of a genuinely empty store; hidden when null.
+  /// The "Add a place" action of a genuinely empty store; hidden when null.
   final VoidCallback? onAddFind;
 
   @override
@@ -273,22 +357,23 @@ class _EmptyState extends StatelessWidget {
     }
     return EmptyStateCard(
       icon: Icons.travel_explore,
-      title: 'No finds yet',
+      title: 'No places yet',
       body:
           'Share a post from Instagram or TikTok, paste its link, or add a '
-          'screenshot. $kSameFindsExplainer',
+          'screenshot. New places wait in Inbox until you file them.',
       // Bottom padding keeps the buttons clear of the shell's navigation.
-      padding: const EdgeInsets.fromLTRB(32, 32, 32, 96),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.xxl,
+        AppSpace.xxl,
+        AppSpace.xxl,
+        96,
+      ),
       actions: [
         if (onAddFind case final onAddFind?)
           FilledButton.icon(
             onPressed: onAddFind,
             icon: const Icon(Icons.add_link),
-            label: const Text('Add a find'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.coral,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
-            ),
+            label: const Text('Add a place'),
           ),
         OutlinedButton.icon(
           onPressed: () => showOnboardingSheet(context),

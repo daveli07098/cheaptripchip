@@ -25,7 +25,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
   });
 
-  testWidgets('Saved: "Add a find" in the card (not a duplicate FAB)', (
+  testWidgets('All places: "Add a place" in the card (not a duplicate FAB)', (
     tester,
   ) async {
     var adds = 0;
@@ -35,11 +35,11 @@ void main() {
     await tester.pump();
 
     expect(find.byType(EmptyStateCard), findsOneWidget);
-    expect(find.text('No finds yet'), findsOneWidget);
-    expect(find.textContaining(kSameFindsExplainer), findsOneWidget);
+    expect(find.text('No places yet'), findsOneWidget);
+    expect(find.textContaining('wait in Inbox'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsNothing);
 
-    await tester.tap(find.text('Add a find'));
+    await tester.tap(find.text('Add a place'));
     expect(adds, 1);
 
     await tester.tap(find.text('How it works'));
@@ -47,7 +47,7 @@ void main() {
     expect(find.text('How cheaptripchip works'), findsOneWidget);
   });
 
-  testWidgets('Boards: create, import and add actions', (tester) async {
+  testWidgets('Folders: create, import and add actions', (tester) async {
     final calls = <String>[];
     await tester.pumpWidget(
       MaterialApp(
@@ -62,11 +62,11 @@ void main() {
     await tester.pump();
 
     expect(find.byType(EmptyStateCard), findsOneWidget);
-    expect(find.textContaining(kSameFindsExplainer), findsOneWidget);
-    expect(find.text('Create your first board'), findsOneWidget);
+    expect(find.textContaining('New places wait in Inbox'), findsOneWidget);
+    expect(find.text('Create your first folder'), findsOneWidget);
 
     await tester.tap(find.text('Import a trip'));
-    await tester.tap(find.text('Add a find'));
+    await tester.tap(find.text('Add a place'));
     expect(calls, ['import', 'add']);
   });
 

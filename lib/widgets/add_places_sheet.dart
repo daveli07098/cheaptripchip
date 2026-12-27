@@ -160,7 +160,7 @@ class _AddPlacesSheetState extends State<AddPlacesSheet> {
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surface,
                 borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(20),
+                  top: Radius.circular(AppRadius.lg),
                 ),
               ),
               child: SafeArea(
@@ -168,7 +168,12 @@ class _AddPlacesSheetState extends State<AddPlacesSheet> {
                 child: Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpace.lg,
+                        AppSpace.lg,
+                        AppSpace.sm,
+                        AppSpace.sm,
+                      ),
                       child: Row(
                         children: [
                           Expanded(
@@ -176,10 +181,7 @@ class _AddPlacesSheetState extends State<AddPlacesSheet> {
                               'Add places to “${widget.board.name}”',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                              ),
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
                           IconButton(
@@ -191,7 +193,9 @@ class _AddPlacesSheetState extends State<AddPlacesSheet> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.lg,
+                      ),
                       child: TextField(
                         controller: _searchController,
                         decoration: const InputDecoration(
@@ -285,11 +289,15 @@ class _AddPlacesSheetState extends State<AddPlacesSheet> {
         ? 'Save changes'
         : 'Add ${plural(added.length, 'place')}';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.sm,
+        AppSpace.lg,
+        AppSpace.md,
+      ),
       child: FilledButton(
         onPressed: hasChanges && !_busy ? _apply : null,
         style: FilledButton.styleFrom(
-          backgroundColor: AppTheme.coral,
           minimumSize: const Size(double.infinity, 48),
         ),
         child: _busy
