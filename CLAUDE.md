@@ -13,7 +13,8 @@ sign-in + Cloud Firestore), `http` for the AI API and geocoding.
 
 **Layout:**
 
-- `lib/screens/` — `home_shell` (tabs), `map_screen`, `feed_screen`, `boards_screen`,
+- `lib/screens/` — `home_shell` (Map · ＋ · Folders), `map_screen`, `boards_screen` (Folders),
+  `inbox_screen`, `folder_screen`, `feed_screen` (All places page), `trip_plan_screen`,
   `place_detail_sheet`, `account_sheet`
 - `lib/widgets/` — `place_list_sheet` (persistent map sheet), `marker_clustering`, `map_pin`,
   `place_card`, `account_button`
@@ -22,8 +23,9 @@ sign-in + Cloud Firestore), `http` for the AI API and geocoding.
   `place_store` / `board_store` on top of them
 - `lib/services/` — `ai_service`, `geocoding_service`, `place_extractor`, `auth_service`
 - `lib/utils/` — small pure helpers (`plural`)
-- `lib/theme/` — `app_theme` (incl. map tile URL), `theme_controller` (light/dark, persisted)
-- `test/` — unit tests for JSON models, stores, and the "New finds" board
+- `lib/theme/` — `app_theme` (incl. map tile URL), `tokens` (`AppSpace`, `AppRadius`,
+  `AppColors`), `theme_controller` (light/dark, persisted)
+- `test/` — unit and widget tests for models, stores, Inbox/folder logic and screens
 
 **Run / test:**
 
@@ -36,6 +38,9 @@ sign-in + Cloud Firestore), `http` for the AI API and geocoding.
 
 **Conventions:**
 
+- UI wording: "places" and "folders" (code still says `Board`). Inbox = places in no folder,
+  derived by `inboxBoard` in `lib/models/inbox.dart` — never stored. Use `PlaceCard` for any
+  place row and `moveToFolder` for any move; take sizes from theme text styles + tokens.
 - Emoji is the category marker everywhere (pins, chips, cards); wrap every emoji in a
   `Semantics` label.
 - Data access goes through the repository interfaces — never call Firestore from screens.

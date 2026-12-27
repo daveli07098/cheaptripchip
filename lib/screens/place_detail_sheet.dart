@@ -1214,7 +1214,8 @@ class _ActionBar extends StatelessWidget {
         Expanded(
           child: _ActionTile(
             icon: Icons.directions_outlined,
-            label: 'Open in Maps',
+            label: 'Directions',
+            tooltip: 'Open in Maps',
             onTap: () => _openInMaps(context, place),
           ),
         ),

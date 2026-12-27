@@ -77,7 +77,12 @@ class PlaceSearchPill extends StatelessWidget {
                 onSubmitted: onSubmitted,
                 decoration: const InputDecoration(
                   hintText: kPlaceSearchHint,
+                  // The pill is the field's background; the theme's filled
+                  // input style would draw a second pill inside it.
+                  filled: false,
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                   // Not `isCollapsed` (no room to grow); the field sizes
                   // to its text plus this padding.
                   isDense: true,

@@ -603,6 +603,9 @@ class _NavTab extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
+        // Shaped ink: the web build otherwise leaves a hard grey rectangle
+        // (hover/focus) over half the bar after a click.
+        customBorder: const StadiumBorder(),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Column(

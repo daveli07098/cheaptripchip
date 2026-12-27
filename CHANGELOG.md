@@ -6,6 +6,24 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
+- Redesign (v1.0.0.10): two tabs (Map · Folders) around a centre ＋ that is
+  the one way to add — paste a link (clipboard read only on tap), add a
+  screenshot, or import a list. "Boards" are now **Folders**; the Saved tab
+  became "All places" inside Folders. Everything new lands in **Inbox**
+  (places in no folder) unless "Save to" picks a folder; trip-link and
+  My Maps imports ask too (Inbox by default, or an existing/new folder).
+- Inbox screen: one-tap folder suggestion per place (matched by city),
+  "Other folder…", long-press multi-select with Move to… / Delete and Undo.
+  "Move to…" is on every place: map card, folder rows, place page.
+- Folder page with Plan trip / Show on map / Share buttons replaces the
+  expandable board cards; folder grid with photo/emoji covers.
+- Calmer map: filter icon instead of ☰, always-visible ✨ Ask chip, one
+  status slot, "N places · City" sheet header; one shared PlaceCard design.
+- Shorter place page: folder row, action bar, collapsible sections, inline
+  notes. Settings moved from the filter drawer to the account sheet.
+- Design tokens (seed #D9304A for ~4.7:1 button contrast, one type scale with
+  nothing under 12sp, 3 radii, spacing scale), component themes, tuned
+  dark-mode map tiles; wording settles on "places" and "folders".
 - AI provider switched from Gemini to OpenCode Go (OpenAI chat-completions):
   `AiService` replaces `GeminiService`, model pool `glm-5.3-flash` →
   `minimax-m3.1-flash` → `mimo-v2.6-flash` (all verified for JSON + image
