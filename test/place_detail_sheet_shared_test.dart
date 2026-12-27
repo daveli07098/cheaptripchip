@@ -20,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'fakes/fake_shared_board_repository.dart';
+import 'fakes/open_section.dart';
 
 // Ids distinct from lib/data/mock_data.dart's seeded p1..p6 — LocalPlaceRepository
 // seeds every test's PlaceStore with MockData.places, so an id collision would
@@ -83,6 +84,11 @@ Future<void> _pump(WidgetTester tester, Place place) async {
   // _AfterFirstFrame); one more pump delivers its ratings stream.
   await tester.pump();
   await tester.pump();
+  // Ratings (shared boards) start collapsed.
+  if (find.text('Ratings').evaluate().isNotEmpty &&
+      find.text('Your rating').evaluate().isEmpty) {
+    await openSection(tester, 'Ratings');
+  }
 }
 
 void main() {
@@ -111,7 +117,7 @@ void main() {
     expect(find.text('Add photo'), findsNothing);
     expect(find.text('Change photo'), findsNothing);
     expect(find.byIcon(Icons.edit_outlined), findsNothing);
-    expect(find.text('MY REVIEW / 我的評價'), findsNothing);
+    expect(find.text('My review'), findsNothing);
     expect(find.text('My secret notes'), findsNothing);
     expect(find.text('Add to board'), findsNothing);
 
@@ -126,7 +132,7 @@ void main() {
       final owners = _place(id: 'sbtest-2', score: 7, notes: "Owner's pick");
 
       await _pump(tester, sharedCopyOf(owners));
-      expect(find.text('RATINGS / 評分'), findsOneWidget);
+      expect(find.text('Ratings'), findsOneWidget);
       expect(find.text("Owner's pick"), findsNothing);
       expect(find.text('No one else has rated this yet'), findsOneWidget);
 
@@ -216,10 +222,10 @@ void main() {
 
     await tester.ensureVisible(find.text('Add a remark… / 加備註'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add a remark… / 加備註'));
+    await tester.tap(find.byType(TextField));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '  Worth the queue ');
-    await tester.tap(find.text('Save'));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     final mine = repo.ratings['sb']!['sbtest-5/bob']!;
     expect(mine.notes, 'Worth the queue');
@@ -242,6 +248,8 @@ void main() {
     await _pump(tester, theirs);
 
     expect(find.text('Save to my places'), findsOneWidget);
+    await tester.ensureVisible(find.text('Save to my places'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save to my places'));
     await tester.pumpAndSettle();
 

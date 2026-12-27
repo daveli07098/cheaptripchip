@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'fakes/failing_place_repository.dart';
+import 'fakes/open_section.dart';
 
 const _place = Place(
   id: 'review-test-1',
@@ -37,6 +38,7 @@ Future<void> _pump(WidgetTester tester) async {
   );
   // Past _AfterFirstFrame's deferred below-the-fold build.
   await tester.pumpAndSettle();
+  await openSection(tester, 'My review');
 }
 
 void main() {
@@ -87,15 +89,13 @@ void main() {
       );
       expect(tester.getSize(add).height, greaterThanOrEqualTo(48));
 
-      // The Summary box opens a dialog titled the same.
-      await tester.ensureVisible(find.text('Add a summary… / 加總結'));
+      // The Summary box is an inline field: Done saves it, no dialog.
+      await tester.ensureVisible(find.byType(TextField));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Add a summary… / 加總結'));
-      await tester.pumpAndSettle();
-      expect(find.text('Summary / 總結'), findsNWidgets(2));
       await tester.enterText(find.byType(TextField), 'Great broth');
-      await tester.tap(find.text('Save'));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
       expect(PlaceStore.instance.byIdOrNull(_place.id)!.myNotes, 'Great broth');
     });
 
@@ -144,6 +144,8 @@ void main() {
       repo.failWrites = true;
       await _pump(tester);
 
+      await tester.ensureVisible(find.byTooltip('Add to favourites'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Add to favourites'));
       await tester.pumpAndSettle();
 

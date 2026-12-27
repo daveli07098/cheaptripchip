@@ -172,11 +172,18 @@ void main() {
     await tester.tap(card(gogo.name));
     await tester.pumpAndSettle();
 
-    final delete = find.text('Delete find');
-    await tester.ensureVisible(delete);
-    await tester.pumpAndSettle();
-    await tester.tap(delete);
-    await tester.pumpAndSettle();
+    // Delete lives in the ⋮ More menu.
+    Future<void> openDelete() async {
+      final more = find.byTooltip('More');
+      await tester.ensureVisible(more);
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete find'));
+      await tester.pumpAndSettle();
+    }
+
+    await openDelete();
     expect(find.text('Delete “${gogo.name}”?'), findsOneWidget);
 
     // Cancel keeps it.
@@ -184,10 +191,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(PlaceStore.instance.byIdOrNull(gogo.id), isNotNull);
 
-    await tester.ensureVisible(delete);
-    await tester.pumpAndSettle();
-    await tester.tap(delete);
-    await tester.pumpAndSettle();
+    await openDelete();
     await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pumpAndSettle();
 

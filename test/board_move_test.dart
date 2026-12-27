@@ -10,6 +10,7 @@ import 'package:cheaptripchip/models/board.dart';
 import 'package:cheaptripchip/screens/boards_screen.dart';
 import 'package:cheaptripchip/screens/place_detail_sheet.dart';
 import 'package:cheaptripchip/widgets/board_picker_sheet.dart';
+import 'package:cheaptripchip/widgets/move_to_folder.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -182,7 +183,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('place page opened from a board offers Move to another board', (
+  testWidgets('place page opened from a folder offers Move… to another one', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -197,29 +198,58 @@ void main() {
     );
     await tester.pump();
 
-    final move = find.byTooltip('Move to another board');
+    expect(find.text('In Osaka'), findsOneWidget);
+    final move = find.text('Move…');
     await tester.ensureVisible(move);
     await tester.tap(move);
     await _settle(tester);
-    await tester.tap(_inPicker(find.text('Kyoto')));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MoveToFolderSheet),
+        matching: find.text('Kyoto'),
+      ),
+    );
     await _settle(tester);
 
     expect(BoardStore.instance.containsPlace(osaka.id, _p1.id), isFalse);
     expect(BoardStore.instance.containsPlace(kyoto.id, _p1.id), isTrue);
-    expect(find.text('Moved to Kyoto'), findsOneWidget);
+    expect(find.text('Moved ${_p1.name} to Kyoto'), findsOneWidget);
     expect(find.text('In Kyoto'), findsOneWidget);
-    // No longer on the source board, so no further move from it.
-    expect(find.byTooltip('Move to another board'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('the plain place page has no move action', (tester) async {
+  testWidgets('a place on no folder shows In Inbox with Move to folder', (
+    tester,
+  ) async {
+    await BoardStore.instance.updateBoardPlaces(
+      boardId: osaka.id,
+      add: const {},
+      remove: {_p1.id},
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(body: PlaceDetailSheet(place: _p1)),
       ),
     );
     await tester.pump();
-    expect(find.byTooltip('Move to another board'), findsNothing);
+
+    expect(find.text('In Inbox'), findsOneWidget);
+    expect(find.text('Move…'), findsNothing);
+    final move = find.text('Move to folder');
+    expect(move, findsOneWidget);
+    await tester.tap(move);
+    await _settle(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MoveToFolderSheet),
+        matching: find.text('Kyoto'),
+      ),
+    );
+    await _settle(tester);
+
+    expect(BoardStore.instance.containsPlace(kyoto.id, _p1.id), isTrue);
+    expect(find.text('In Kyoto'), findsOneWidget);
+    expect(find.text('Move to folder'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
   });
 }
