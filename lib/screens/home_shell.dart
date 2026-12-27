@@ -285,7 +285,7 @@ class _HomeShellState extends State<HomeShell> {
       key: key,
       open: () => ImportSheet.show(context, bundle),
       describe: (result, places) =>
-          'Imported ${result.added} $places '
+          'Imported ${result.added} $places into “${result.board.name}” '
           '(${result.alreadySaved} already saved)',
     );
   }
