@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../services/ai_search.dart';
+import '../theme/tokens.dart';
 
-/// "Ask your places" chips under the search pill, shown while the field is
-/// focused: with no text, [suggestions] (grounded in the user's places, see
-/// [askSuggestionsFor]); with question-like text ([looksLikeQuestion]), a
-/// single "Ask “…”" chip. Tapping one calls [onAsk] with its text.
+/// "Ask your places" suggestion chips under the search pill, shown only
+/// while the field is focused AND empty: [suggestions] (grounded in the
+/// user's places, see [askSuggestionsFor]). Once there is text the row
+/// goes away — a typed question is asked from the keyboard, the pill's ✨
+/// or the "✨ Ask" chip. Tapping a chip calls [onAsk] with its text.
 ///
 /// Inside a [TextFieldTapRegion], so tapping a chip doesn't count as a tap
 /// outside the field (which would unfocus it first and hide the row).
@@ -31,12 +32,10 @@ class AskSuggestions extends StatelessWidget {
       listenable: Listenable.merge([focusNode, controller]),
       builder: (context, _) {
         if (!focusNode.hasFocus) return const SizedBox.shrink();
-        final text = controller.text.trim();
-        final chips = text.isEmpty
-            ? suggestions
-            : (looksLikeQuestion(text) ? [text] : const <String>[]);
-        if (chips.isEmpty) return const SizedBox.shrink();
-        final asking = text.isNotEmpty;
+        if (controller.text.trim().isNotEmpty || suggestions.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        final chips = suggestions;
         return TextFieldTapRegion(
           child: Padding(
             padding: padding,
@@ -46,9 +45,11 @@ class AskSuggestions extends StatelessWidget {
                 children: [
                   for (final chip in chips)
                     Padding(
-                      padding: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsetsDirectional.only(
+                        end: AppSpace.sm,
+                      ),
                       child: _AskChip(
-                        label: asking ? 'Ask “$chip”' : chip,
+                        label: chip,
                         semanticsLabel: 'Ask your places: $chip',
                         onTap: () => onAsk(chip),
                       ),
@@ -89,6 +90,7 @@ class _AskChip extends StatelessWidget {
         ),
         backgroundColor: scheme.surface,
         elevation: 1,
+        side: BorderSide(color: scheme.outlineVariant),
         shape: const StadiumBorder(),
         onPressed: onTap,
       ),

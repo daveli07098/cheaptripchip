@@ -15,7 +15,7 @@ void main() {
     expect(find.text('Saved'), findsOneWidget);
     expect(find.text('Boards'), findsOneWidget);
 
-    // The primary "Add a find" action is visible.
-    expect(find.text('Add a find'), findsOneWidget);
+    // The search bar is on the map.
+    expect(find.text('Search your places'), findsOneWidget);
   });
 }

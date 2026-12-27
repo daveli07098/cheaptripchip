@@ -41,8 +41,9 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'where to get coffee?');
     await tester.pump();
-    // Question-like text offers an "Ask" chip under the pill.
-    expect(find.text('Ask “where to get coffee?”'), findsOneWidget);
+    // Typed text hides the suggestion row; the chip row's "✨ Ask" stays.
+    expect(find.text('Ask “where to get coffee?”'), findsNothing);
+    expect(find.text('Ask'), findsOneWidget);
 
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pump();
@@ -51,7 +52,7 @@ void main() {
     expect(prompt, contains('map the user is looking at'));
     expect(find.text('AI results · 2'), findsOneWidget);
     expect(find.text('Two coffee picks'), findsOneWidget);
-    expect(find.text('2 of $total places'), findsOneWidget);
+    expect(find.text('2 places of $total', findRichText: true), findsOneWidget);
 
     await tester.tap(
       find.descendant(
@@ -60,9 +61,9 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(AiResultsChip), findsOneWidget);
+    expect(find.byType(AiResultsChip), findsNothing);
     expect(find.text('AI results · 2'), findsNothing);
-    expect(find.text('$total of $total places'), findsOneWidget);
+    expect(find.text('$total places', findRichText: true), findsOneWidget);
     expect(filters.search.text, isEmpty);
   });
 

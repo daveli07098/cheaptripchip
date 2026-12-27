@@ -84,7 +84,10 @@ void main() {
     expect(find.byType(Drawer), findsNothing);
     expect(find.text('Tokyo trip · 2'), findsOneWidget);
     expect(find.text('Coffee · 2'), findsOneWidget);
-    expect(find.text('3 of $_total places'), findsOneWidget);
+    expect(
+      find.text('3 places of $_total', findRichText: true),
+      findsOneWidget,
+    );
 
     await tester.tap(
       find.descendant(
@@ -98,7 +101,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Tokyo trip · 2'), findsNothing);
-    expect(find.text('2 of $_total places'), findsOneWidget);
+    expect(
+      find.text('2 places of $_total', findRichText: true),
+      findsOneWidget,
+    );
   });
 
   testWidgets('board filter ANDs with the category filter', (tester) async {
@@ -109,7 +115,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(390, 300));
     await tester.pumpAndSettle();
-    final newFinds = find.text('${_total - 3} of $_total places');
+    final newFinds = find.text(
+      '${_total - 3} places of $_total',
+      findRichText: true,
+    );
     expect(newFinds, findsOneWidget);
 
     final p2 = MockData.places.firstWhere((p) => p.id == 'p2');
@@ -122,7 +131,13 @@ void main() {
           (p) => {'p2', 'p5', 'p6'}.contains(p.id) && p.category == p2.category,
         )
         .length;
-    expect(find.text('$expected of $_total places'), findsOneWidget);
+    expect(
+      find.text(
+        '$expected ${expected == 1 ? 'place' : 'places'} of $_total',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the Boards section collapses', (tester) async {

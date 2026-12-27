@@ -38,16 +38,17 @@ class MapPin extends StatelessWidget {
     final color = AppTheme.categoryColor(place.category, brightness);
     // Theme-driven instead of hardcoded Colors.white so the pin's border
     // stays visible against BOTH the dark and light map tiles.
-    final borderColor = Theme.of(context).colorScheme.surface;
+    final scheme = Theme.of(context).colorScheme;
+    final borderColor = scheme.surface;
     // Selection ring sits outside the surface-coloured border so it reads as
     // a distinct affordance rather than a thicker version of that border.
-    final ringColor = Theme.of(context).colorScheme.onSurface;
+    final ringColor = scheme.primary;
     // A stand-in location (Place.locationConfirmed false): semi-transparent
     // fill + dashed border, so it never reads as a real pin.
     final unconfirmed = !place.locationConfirmed;
 
     Widget badge = Container(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(AppSpace.sm),
       decoration: BoxDecoration(
         color: unconfirmed ? color.withValues(alpha: 0.5) : color,
         shape: BoxShape.circle,
@@ -65,11 +66,13 @@ class MapPin extends StatelessWidget {
               // surface-coloured border above.
               color: ringColor,
               blurRadius: 0,
-              spreadRadius: 3,
+              spreadRadius: 4,
             ),
           BoxShadow(
-            color: Colors.black.withValues(
-              alpha: unconfirmed ? 0.2 : (selected ? 0.55 : 0.4),
+            // Theme shadow colour at low alpha: the surface-coloured border
+            // above is what keeps the pin legible on dark tiles.
+            color: scheme.shadow.withValues(
+              alpha: unconfirmed ? 0.2 : (selected ? 0.5 : 0.35),
             ),
             blurRadius: selected ? 10 : 6,
             offset: const Offset(0, 2),
@@ -96,7 +99,7 @@ class MapPin extends StatelessWidget {
     );
     if (unconfirmed) {
       badge = CustomPaint(
-        foregroundPainter: DashedRingPainter(color: ringColor),
+        foregroundPainter: DashedRingPainter(color: scheme.onSurface),
         child: badge,
       );
     }
@@ -110,7 +113,7 @@ class MapPin extends StatelessWidget {
         child: Align(
           alignment: Alignment.topCenter,
           child: AnimatedScale(
-            scale: selected ? 1.25 : 1.0,
+            scale: selected ? 1.4 : 1.0,
             duration: const Duration(milliseconds: 150),
             curve: Curves.easeOut,
             child: badge,
@@ -168,10 +171,13 @@ class ClusterPin extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shared = cluster.sharedCategory;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    // Mixed categories fall back to the theme's primary.
     final color = shared != null
         ? AppTheme.categoryColor(shared, brightness)
-        : AppTheme.coral;
-    final borderColor = Theme.of(context).colorScheme.surface;
+        : scheme.primary;
+    final borderColor = scheme.surface;
     final count = cluster.places.length;
 
     return GestureDetector(
@@ -191,7 +197,7 @@ class ClusterPin extends StatelessWidget {
               border: Border.all(color: borderColor, width: 2.5),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.4),
+                  color: scheme.shadow.withValues(alpha: 0.35),
                   blurRadius: 8,
                   offset: const Offset(0, 2),
                 ),
@@ -208,10 +214,11 @@ class ClusterPin extends StatelessWidget {
                     ),
                   Text(
                     '$count',
-                    style: const TextStyle(
-                      fontSize: 13,
+                    style: theme.textTheme.labelLarge?.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: Colors.white,
+                      // White on the category fill (or the primary), as
+                      // before — the fills are all mid-dark.
+                      color: shared != null ? Colors.white : scheme.onPrimary,
                       height: 1.1,
                     ),
                   ),

@@ -67,7 +67,7 @@ void main() {
     await tester.pumpAndSettle();
     await openTab(tester, 'Map');
     expect(find.text('Restaurant · $restaurants'), findsNothing);
-    expect(find.text('$total of $total places'), findsOneWidget);
+    expect(find.text('$total places', findRichText: true), findsOneWidget);
   });
 
   testWidgets('search and drawer on Saved apply on the map', (tester) async {
@@ -77,7 +77,7 @@ void main() {
     expect(savedCount(tester), total);
 
     // Honest hint: it searches saved places only.
-    expect(find.text('Search saved places'), findsOneWidget);
+    expect(find.text('Search your places'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Gogo');
     await tester.pumpAndSettle();
     expect(find.byType(PlaceCard), findsOneWidget);
@@ -100,11 +100,11 @@ void main() {
     expect(find.byType(Drawer), findsNothing);
 
     await openTab(tester, 'Map');
-    expect(find.text('1 of $total places'), findsOneWidget);
+    expect(find.text('1 place of $total', findRichText: true), findsOneWidget);
     // The map's pill shows the same query, with its clear ✕.
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pumpAndSettle();
-    expect(find.text('$total of $total places'), findsOneWidget);
+    expect(find.text('$total places', findRichText: true), findsOneWidget);
     await openTab(tester, 'Saved');
     expect(savedCount(tester), total);
   });

@@ -52,7 +52,7 @@ void main() {
 
     expect(find.byType(Drawer), findsNothing);
     expect(find.text('Favourites · 1'), findsOneWidget);
-    expect(find.text('1 of $_total places'), findsOneWidget);
+    expect(find.text('1 place of $_total', findRichText: true), findsOneWidget);
 
     await tester.tap(
       find.byWidgetPredicate(
@@ -61,7 +61,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('$_total of $_total places'), findsOneWidget);
+    expect(find.text('$_total places', findRichText: true), findsOneWidget);
   });
 
   testWidgets('with no favourites the row is disabled and explains why', (
@@ -92,11 +92,8 @@ void main() {
       ..search.text = 'a';
     await tester.pump();
     expect(find.text('Clear all'), findsOneWidget);
-    // Two active filters badge the ☰ button.
-    expect(
-      find.descendant(of: find.byType(Badge), matching: find.text('2')),
-      findsOneWidget,
-    );
+    // Active filters put a dot on the filter button.
+    expect(find.byKey(const ValueKey('filter-active-dot')), findsOneWidget);
 
     await tester.tap(find.text('Clear all'));
     await tester.pump();
@@ -153,13 +150,16 @@ void main() {
     await tester.drag(find.text('Place 5'), const Offset(0, -400));
     await tester.pumpAndSettle();
     expect(find.text('Place 0').hitTestable(), findsNothing);
-    expect(find.text('Add a find').hitTestable(), findsOneWidget);
+    expect(
+      find.text('40 places', findRichText: true).hitTestable(),
+      findsOneWidget,
+    );
 
     // Dragging down from the pinned header scrolls back, then shrinks.
     // A real finger sends many small moves (one big move would all go to
     // the list scroll).
     await tester.timedDrag(
-      find.text('40 of 40 places'),
+      find.text('40 places', findRichText: true),
       const Offset(0, 700),
       const Duration(milliseconds: 600),
     );

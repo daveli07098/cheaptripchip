@@ -1,27 +1,25 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/board_store.dart';
 import '../data/map_filter.dart';
-import '../data/photo_store.dart';
 import '../models/inbox.dart';
 import '../models/place.dart';
-import '../theme/app_theme.dart';
+import '../theme/tokens.dart';
+import 'move_to_folder.dart';
 import 'place_card.dart';
-import 'place_photo_actions.dart';
 import 'score_stars.dart';
 import 'show_snack.dart';
 
 /// Roughly how tall [PlacePreviewCard] renders at the default text scale —
 /// used to lift other floating map chrome (the attribution button) clear of
 /// it. Not a layout constraint: the card still sizes to its content.
-const double kPlacePreviewCardApproxHeight = 136;
+const double kPlacePreviewCardApproxHeight = 152;
 
 /// Google-Maps-style floating card for a tapped map pin: the shared
 /// [PlaceCard] (thumbnail, name, area · rating · folder tag for [boards],
-/// the user's score as its trailing badge) above Details / Maps / photo
-/// actions. Tapping the card body opens the details too.
+/// the user's score as its trailing badge) above Details / Directions /
+/// Move to… actions. Tapping the card body opens the details too.
 class PlacePreviewCard extends StatelessWidget {
   const PlacePreviewCard({
     super.key,
@@ -58,7 +56,12 @@ class PlacePreviewCard extends StatelessWidget {
     return Material(
       color: scheme.surface,
       elevation: 6,
-      borderRadius: AppRadius.lgAll,
+      // Outline keeps the card's edge visible in dark mode, where the
+      // elevation shadow disappears against the map.
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.lgAll,
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.only(top: AppSpace.xs),
@@ -84,17 +87,14 @@ class PlacePreviewCard extends StatelessWidget {
                     onPressed: onOpenDetails,
                   ),
                   _CardAction(
-                    icon: Icons.map_outlined,
-                    label: 'Maps',
+                    icon: Icons.directions_outlined,
+                    label: 'Directions',
                     onPressed: () => _openInMaps(context),
                   ),
-                  ValueListenableBuilder<Uint8List?>(
-                    valueListenable: PhotoStore.instance.photoFor(place.id),
-                    builder: (context, bytes, _) => _CardAction(
-                      icon: Icons.add_a_photo_outlined,
-                      label: bytes == null ? 'Add photo' : 'Change photo',
-                      onPressed: () => showPlacePhotoActions(context, place),
-                    ),
+                  _CardAction(
+                    icon: Icons.drive_file_move_outlined,
+                    label: 'Move to…',
+                    onPressed: () => _moveToFolder(context),
                   ),
                 ],
               ),
@@ -103,6 +103,19 @@ class PlacePreviewCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// "Move to…": files the place into a folder. When it is in exactly one
+  /// folder, that is the move's source, so it leaves it; otherwise (Inbox,
+  /// or several folders) it is simply added to the picked one.
+  Future<void> _moveToFolder(BuildContext context) {
+    final holding = [
+      for (final board in BoardStore.instance.boards.value)
+        if (board.sections.any((s) => s.placeIds.contains(place.id))) board,
+    ];
+    return moveToFolder(context, [
+      place.id,
+    ], fromBoardId: holding.length == 1 ? holding.single.id : null);
   }
 
   Future<void> _openInMaps(BuildContext context) async {
@@ -139,7 +152,7 @@ class _CardAction extends StatelessWidget {
         style: TextButton.styleFrom(
           foregroundColor: Theme.of(context).colorScheme.onSurface,
           minimumSize: const Size(0, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
         ),
       ),
     );

@@ -93,7 +93,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'teamLab');
     await tester.pumpAndSettle();
-    expect(find.text('1 of $total places'), findsOneWidget);
+    expect(find.text('1 place of $total', findRichText: true), findsOneWidget);
 
     await openTab(tester, 'Boards');
     await tester.tap(find.text('Coffee & Quiet'));
@@ -110,7 +110,7 @@ void main() {
     await tester.tap(find.text('Show on map').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('$total of $total places'), findsOneWidget);
+    expect(find.text('$total places', findRichText: true), findsOneWidget);
     expectShown(tester, place);
   });
 }

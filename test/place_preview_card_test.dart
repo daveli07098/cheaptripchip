@@ -1,9 +1,6 @@
-import 'dart:typed_data';
-
 import 'package:cheaptripchip/data/map_filter.dart';
-import 'package:cheaptripchip/data/memory_photo_repository.dart';
-import 'package:cheaptripchip/data/photo_store.dart';
 import 'package:cheaptripchip/models/place.dart';
+import 'package:cheaptripchip/widgets/move_to_folder.dart';
 import 'package:cheaptripchip/widgets/place_preview_card.dart';
 import 'package:cheaptripchip/widgets/score_stars.dart';
 import 'package:flutter/material.dart';
@@ -43,8 +40,6 @@ Widget _host(
 );
 
 void main() {
-  setUp(() => PhotoStore.instance.bindRepository(MemoryPhotoRepository()));
-
   testWidgets('shows name, area, score and the three actions', (tester) async {
     var opened = 0;
     await tester.pumpWidget(_host(_place, () => opened++));
@@ -62,30 +57,20 @@ void main() {
       findsWidgets,
     );
     expect(find.text('Details'), findsOneWidget);
-    expect(find.text('Maps'), findsOneWidget);
-    expect(find.text('Add photo'), findsOneWidget);
+    expect(find.text('Directions'), findsOneWidget);
+    expect(find.text('Move to…'), findsOneWidget);
 
     await tester.tap(find.text('Details'));
     await tester.tap(find.text('Preview Cafe'));
     expect(opened, 2, reason: 'Details and the card body both open details');
   });
 
-  testWidgets('photo action reads "Change photo" once a photo exists', (
-    tester,
-  ) async {
+  testWidgets('Move to… opens the folder picker', (tester) async {
     await tester.pumpWidget(_host(_place, () {}));
     await tester.pump();
-    // Place isn't in PlaceStore, so setPhoto's marker update is a no-op.
-    await tester.runAsync(
-      () => PhotoStore.instance.setPhoto(
-        _place.id,
-        Uint8List.fromList([0xFF, 0xD8, 0xFF]),
-      ),
-    );
-    await tester.pump();
-
-    expect(find.text('Change photo'), findsOneWidget);
-    expect(find.text('Add photo'), findsNothing);
+    await tester.tap(find.text('Move to…'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MoveToFolderSheet), findsOneWidget);
   });
 
   group('boards line', () {

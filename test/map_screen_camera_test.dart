@@ -74,7 +74,7 @@ void main() {
     final start = _camera(tester);
     // Drag the sheet up so the first row is fully on screen.
     await tester.drag(
-      find.textContaining(RegExp(r'^\d+ of \d+ places$')),
+      find.text('${MockData.places.length} places', findRichText: true),
       const Offset(0, -250),
     );
     await tester.pumpAndSettle();

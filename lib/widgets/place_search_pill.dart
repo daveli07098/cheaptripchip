@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
 
+import '../theme/tokens.dart';
+
 /// Hint for [PlaceSearchPill] — the search only matches saved places (see
 /// [placeMatches]), so it says exactly that.
-const String kPlaceSearchHint = 'Search saved places';
+const String kPlaceSearchHint = 'Search your places';
+
+/// Height of the pill at the default text scale.
+const double kPlaceSearchPillHeight = 52;
 
 /// Tooltip (and screen-reader name) of the pill's ✨ "Ask" button.
 const String kAskTooltip = 'Ask your places';
 
-/// Full-width search pill shared by the map and the Saved tab: leading ☰
-/// opens the Filters drawer (badged with the number of active filters), a
-/// free-text field, an "Ask" ✨ button and a clear ✕ once there's text, and
-/// an optional [trailing] (the map's account button). ✨ sends the text to
+/// Full-width search pill shared by the map and the Saved tab: a leading
+/// search icon, a free-text field, an "Ask" ✨ button and a clear ✕ once
+/// there's text, a trailing filter icon (opens the Filters drawer; carries a
+/// small dot while any filter is active) and an optional [trailing] (the
+/// map's account button). ✨ sends the text to
 /// "Ask your places" ([onAsk]); a spinner replaces it while [asking].
 class PlaceSearchPill extends StatelessWidget {
   const PlaceSearchPill({
@@ -23,7 +29,7 @@ class PlaceSearchPill extends StatelessWidget {
     this.onAsk,
     this.asking = false,
     this.trailing,
-    this.elevation = 2,
+    this.elevation = 3,
   });
 
   /// Its text is the query (see [PlaceFilterController.search]).
@@ -31,7 +37,7 @@ class PlaceSearchPill extends StatelessWidget {
   final FocusNode focusNode;
   final VoidCallback onOpenFilters;
 
-  /// Chip filters on; > 0 shows a count badge on the ☰ button.
+  /// Chip filters on; > 0 shows a dot on the filter button.
   final int activeFilters;
   final ValueChanged<String>? onSubmitted;
 
@@ -47,24 +53,21 @@ class PlaceSearchPill extends StatelessWidget {
     return Material(
       color: scheme.surface,
       elevation: elevation,
-      borderRadius: BorderRadius.circular(28),
-      // At least 56 tall, but free to grow: a fixed height clipped the
+      // Outline keeps the pill's edge visible in dark mode, where a black
+      // drop shadow disappears against the map.
+      shape: StadiumBorder(side: BorderSide(color: scheme.outlineVariant)),
+      // At least 52 tall, but free to grow: a fixed height clipped the
       // field's text at large text scales.
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
+        constraints: const BoxConstraints(minHeight: kPlaceSearchPillHeight),
         child: Row(
           children: [
-            // IconButton/TextField already derive their a11y label from
-            // `tooltip`/`hintText` — an outer `Semantics` would just add a
-            // second, redundant node for screen readers to announce.
-            IconButton(
-              icon: Badge(
-                isLabelVisible: activeFilters > 0,
-                label: Text('$activeFilters'),
-                child: const Icon(Icons.menu),
+            const Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: AppSpace.lg,
+                end: AppSpace.sm,
               ),
-              tooltip: 'Filters',
-              onPressed: onOpenFilters,
+              child: ExcludeSemantics(child: Icon(Icons.search)),
             ),
             Expanded(
               child: TextField(
@@ -78,7 +81,7 @@ class PlaceSearchPill extends StatelessWidget {
                   // Not `isCollapsed` (no room to grow); the field sizes
                   // to its text plus this padding.
                   isDense: true,
-                  contentPadding: EdgeInsets.symmetric(vertical: 12),
+                  contentPadding: EdgeInsets.symmetric(vertical: AppSpace.md),
                 ),
               ),
             ),
@@ -88,7 +91,7 @@ class PlaceSearchPill extends StatelessWidget {
                 final onAsk = this.onAsk;
                 if (asking) {
                   return const Padding(
-                    padding: EdgeInsets.all(14),
+                    padding: EdgeInsets.all(AppSpace.lg),
                     child: SizedBox.square(
                       dimension: 20,
                       child: CircularProgressIndicator(
@@ -104,16 +107,12 @@ class PlaceSearchPill extends StatelessWidget {
                   children: [
                     if (onAsk != null)
                       IconButton(
-                        icon: Icon(
-                          Icons.auto_awesome,
-                          size: 20,
-                          color: scheme.primary,
-                        ),
+                        icon: Icon(Icons.auto_awesome, color: scheme.primary),
                         tooltip: kAskTooltip,
                         onPressed: onAsk,
                       ),
                     IconButton(
-                      icon: const Icon(Icons.close, size: 20),
+                      icon: const Icon(Icons.close),
                       tooltip: 'Clear search',
                       onPressed: controller.clear,
                     ),
@@ -121,11 +120,36 @@ class PlaceSearchPill extends StatelessWidget {
                 );
               },
             ),
+            IconButton(
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(Icons.tune),
+                  if (activeFilters > 0)
+                    Positioned(
+                      top: -1,
+                      right: -1,
+                      child: Container(
+                        key: const ValueKey('filter-active-dot'),
+                        width: AppSpace.sm,
+                        height: AppSpace.sm,
+                        decoration: BoxDecoration(
+                          color: scheme.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: scheme.surface),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              tooltip: 'Filters',
+              onPressed: onOpenFilters,
+            ),
             if (trailing case final trailing?) ...[
-              const SizedBox(width: 4),
+              const SizedBox(width: AppSpace.xs),
               trailing,
             ],
-            const SizedBox(width: 4),
+            const SizedBox(width: AppSpace.xs),
           ],
         ),
       ),

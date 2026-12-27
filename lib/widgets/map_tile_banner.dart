@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/tokens.dart';
+
 /// Banner text shown over the map while tiles keep failing.
 const String kMapUnavailableMessage = 'Map unavailable — check your connection';
 
@@ -94,9 +96,9 @@ class MapTileBanner extends StatelessWidget {
             child: Material(
               color: scheme.inverseSurface,
               elevation: 3,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: AppRadius.smAll,
               child: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 14),
+                padding: const EdgeInsetsDirectional.only(start: AppSpace.lg),
                 child: Row(
                   children: [
                     Icon(
@@ -104,13 +106,11 @@ class MapTileBanner extends StatelessWidget {
                       size: 18,
                       color: scheme.onInverseSurface,
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: AppSpace.md),
                     Expanded(
                       child: Text(
                         kMapUnavailableMessage,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
                           color: scheme.onInverseSurface,
                         ),
                       ),
