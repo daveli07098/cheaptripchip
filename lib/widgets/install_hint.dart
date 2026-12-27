@@ -88,15 +88,20 @@ class InstallHintBanner extends StatelessWidget {
     return Material(
       color: scheme.surfaceContainerHigh,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.lg,
+          AppSpace.xs,
+          AppSpace.xs,
+          AppSpace.xs,
+        ),
         child: Row(
           children: [
             const Icon(Icons.ios_share, size: 20, color: AppTheme.coral),
-            const SizedBox(width: 12),
-            const Expanded(
+            const SizedBox(width: AppSpace.md),
+            Expanded(
               child: Text(
                 'Install the app: tap Share, then "Add to Home Screen".',
-                style: TextStyle(fontSize: 13.5, height: 1.3),
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
             IconButton(

@@ -13,13 +13,14 @@ const _sheetTitle = 'How cheaptripchip works';
 
 void main() {
   group('onboardingSteps', () {
-    test('always three steps: share in, lands on the map, boards', () {
+    test('always three steps: tap + or share, lands in Inbox, folders', () {
       for (final isWeb in [false, true]) {
         for (final platform in TargetPlatform.values) {
           final steps = onboardingSteps(isWeb: isWeb, platform: platform);
           expect(steps, hasLength(3));
-          expect(steps[1].title, 'It lands on the map');
-          expect(steps[2].title, 'Group into boards & plan trips');
+          expect(steps[1].title, 'It lands in Inbox, pinned on the map');
+          expect(steps[2].title, 'File into folders & plan trips');
+          expect(steps[0].title, contains('＋'));
         }
       }
     });
@@ -98,8 +99,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(_sheetTitle), findsNothing);
 
-      await tester.tap(find.widgetWithText(NavigationDestination, 'Saved'));
-      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Account'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('How it works'));

@@ -1,5 +1,5 @@
-// The account sheet: the app's one theme control (Appearance) and the guest
-// caveat shown before signing in.
+// The account sheet: the app's settings (Appearance, food-type rescan) and the
+// guest caveat shown before signing in.
 import 'package:cheaptripchip/data/board_store.dart';
 import 'package:cheaptripchip/data/local_repositories.dart';
 import 'package:cheaptripchip/data/place_store.dart';
@@ -27,7 +27,12 @@ void main() {
       const MaterialApp(home: HomeShell(showFirstRunPrompts: false)),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Saved'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BottomAppBar),
+        matching: find.text('Folders'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Account'));
     await tester.pumpAndSettle();
@@ -50,31 +55,49 @@ void main() {
     expect(ThemeController.instance.value, ThemeMode.system);
   });
 
-  testWidgets('no theme toggle in the app bar or the Filters drawer', (
+  testWidgets(
+    'no theme toggle in the app bar or a Settings section in the Filters drawer',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: HomeShell(showFirstRunPrompts: false)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomAppBar),
+          matching: find.text('Folders'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ThemeToggleButton), findsNothing);
+
+      // The Folders tab has no Filters drawer; the map's drawer holds filters
+      // only — no Settings footer, no theme toggle.
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomAppBar),
+          matching: find.text('Map'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Settings'), findsNothing);
+      expect(find.text('Re-scan food types'), findsNothing);
+      expect(find.byType(ThemeToggleButton), findsNothing);
+    },
+  );
+
+  testWidgets('Settings: "Re-scan food types" lives in the account sheet', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: HomeShell(showFirstRunPrompts: false)),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Saved'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ThemeToggleButton), findsNothing);
-
-    // The Saved tab's Filters drawer keeps "Re-scan food types" only.
-    final scaffold = tester.state<ScaffoldState>(find.byType(Scaffold).last);
-    scaffold.openDrawer();
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Re-scan food types'),
-      200,
-      scrollable: find.descendant(
-        of: find.byType(Drawer),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    expect(find.text('Re-scan food types'), findsOneWidget);
-    expect(find.byType(ThemeToggleButton), findsNothing);
+    await openAccountSheet(tester);
+    await tester.ensureVisible(find.text('Re-scan food types'));
+    await tester.tap(find.text('Re-scan food types'));
+    await tester.pump();
+    await tester.pump();
+    // Mock data's only restaurant has no stored type — nothing to refine.
+    expect(find.text('Food types are up to date'), findsOneWidget);
   });
 
   testWidgets('guest caveat shows before sign-in', (tester) async {

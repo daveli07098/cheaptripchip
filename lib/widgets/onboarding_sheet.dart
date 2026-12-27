@@ -31,8 +31,8 @@ class OnboardingStep {
   final String? copyText;
 }
 
-/// The three steps — share a post in, it lands on the map, group it into
-/// boards — with the "share in" step worded for what this build can do:
+/// The three steps — tap ＋ or share a post in, it lands in the Inbox pinned
+/// on the map, file it into folders and plan trips — with the "share in" step worded for what this build can do:
 /// the Android app receives shares; the iPhone web app needs a Shortcut;
 /// the Android web app receives shares once installed; elsewhere it's paste
 /// a link or add a screenshot. Pure, so each variant is unit-testable.
@@ -41,18 +41,18 @@ List<OnboardingStep> onboardingSteps({
   required TargetPlatform platform,
 }) {
   const pasteOrScreenshot =
-      'Or tap Add a find and paste a post link, or add a screenshot.';
+      'Or tap ＋ and paste a post link, or add a screenshot.';
   final share = switch ((isWeb, platform)) {
     (false, TargetPlatform.android) => const OnboardingStep(
       icon: Icons.ios_share,
-      title: 'Share a post into the app',
+      title: 'Tap ＋ or share a post',
       body:
           'In Instagram or TikTok, tap Share, then cheaptripchip. '
           '$pasteOrScreenshot',
     ),
     (true, TargetPlatform.iOS) => const OnboardingStep(
       icon: Icons.ios_share,
-      title: 'Share a post into the app',
+      title: 'Tap ＋ or share a post',
       body:
           'On iPhone, add a Shortcut once, then share a post from Instagram '
           'or TikTok to it. $pasteOrScreenshot',
@@ -68,7 +68,7 @@ List<OnboardingStep> onboardingSteps({
     ),
     (true, TargetPlatform.android) => const OnboardingStep(
       icon: Icons.ios_share,
-      title: 'Share a post into the app',
+      title: 'Tap ＋ or share a post',
       body:
           'Install this web app (browser menu → Add to Home screen), then '
           'in Instagram or TikTok tap Share, then cheaptripchip. '
@@ -76,27 +76,27 @@ List<OnboardingStep> onboardingSteps({
     ),
     _ => const OnboardingStep(
       icon: Icons.add_link,
-      title: 'Add a post',
+      title: 'Tap ＋ to add a post',
       body:
-          'Copy an Instagram or TikTok post link, tap Add a find and paste '
-          'it — or add a screenshot.',
+          'Copy an Instagram or TikTok post link, tap ＋ and paste it — or '
+          'add a screenshot.',
     ),
   };
   return [
     share,
     const OnboardingStep(
-      icon: Icons.place_outlined,
-      title: 'It lands on the map',
+      icon: Icons.inbox_outlined,
+      title: 'It lands in Inbox, pinned on the map',
       body:
-          'We read the post, find the place and pin it. Map, Saved and '
-          'Boards are three views of the same finds.',
+          'We read the post, find the place and pin it. New places wait in '
+          'your Inbox until you file them.',
     ),
     const OnboardingStep(
-      icon: Icons.dashboard_outlined,
-      title: 'Group into boards & plan trips',
+      icon: Icons.folder_outlined,
+      title: 'File into folders & plan trips',
       body:
-          'Collect finds into boards, then plan a day-by-day trip from a '
-          'board.',
+          'Sort places into folders, then plan a day-by-day trip from a '
+          'folder.',
     ),
   ];
 }
@@ -133,10 +133,6 @@ Future<void> showOnboardingSheet(BuildContext context) async {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder: (context) => OnboardingSheet(
       steps: onboardingSteps(isWeb: kIsWeb, platform: defaultTargetPlatform),
     ),
@@ -155,36 +151,38 @@ class OnboardingSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.lg,
+          AppSpace.sm,
+          AppSpace.lg,
+          AppSpace.lg,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Semantics(
               header: true,
-              child: const Text(
+              child: Text(
                 'How cheaptripchip works',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpace.xs),
             Text(
-              'Save travel finds from your feed onto one map.',
-              style: TextStyle(
+              'Save places from your feed onto one map.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpace.lg),
             for (final (i, step) in steps.indexed) ...[
               _StepTile(number: i + 1, step: step),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpace.lg),
             ],
-            const SizedBox(height: 4),
             FilledButton(
               onPressed: () => Navigator.pop(context),
               style: FilledButton.styleFrom(
-                backgroundColor: AppTheme.coral,
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
                 minimumSize: const Size(double.infinity, 48),
               ),
               child: const Text('Got it'),
@@ -205,7 +203,9 @@ class _StepTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final muted = TextStyle(color: scheme.onSurfaceVariant, height: 1.4);
+    final muted = Theme.of(
+      context,
+    ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -214,30 +214,27 @@ class _StepTile extends StatelessWidget {
           backgroundColor: AppTheme.coral.withValues(alpha: 0.15),
           child: Icon(step.icon, size: 20, color: AppTheme.coral),
         ),
-        const SizedBox(width: 14),
+        const SizedBox(width: AppSpace.md),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 '$number. ${step.title}',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpace.xs),
               Text(step.body, style: muted),
               if (step.substeps.isNotEmpty) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpace.sm),
                 for (final (i, substep) in step.substeps.indexed)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.only(bottom: AppSpace.xs),
                     child: Text('${i + 1}) $substep', style: muted),
                   ),
               ],
               if (step.copyText case final text?) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.sm),
                 _CopyField(text: text),
               ],
             ],
@@ -258,17 +255,19 @@ class _CopyField extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.only(left: 12),
+      padding: const EdgeInsets.only(left: AppSpace.md),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppRadius.smAll,
       ),
       child: Row(
         children: [
           Expanded(
             child: SelectableText(
               text,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
             ),
           ),
           TextButton(

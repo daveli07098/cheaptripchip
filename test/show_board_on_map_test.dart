@@ -20,10 +20,15 @@ void main() {
   final total = MockData.places.length;
 
   int selectedTab(WidgetTester tester) =>
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+      tester.widget<IndexedStack>(find.byType(IndexedStack).first).index!;
 
   Future<void> openBoards(WidgetTester tester) async {
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Boards'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BottomAppBar),
+        matching: find.text('Folders'),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 

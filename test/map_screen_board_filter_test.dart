@@ -57,14 +57,14 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
 }
 
 void main() {
-  testWidgets('Boards section: multi-select ORs boards, keeps the drawer '
+  testWidgets('Folders section: multi-select ORs boards, keeps the drawer '
       'open, chips clear one board each', (tester) async {
     await _pumpMap(tester);
     await _openDrawer(tester);
 
     // Favourites + Categories come first; Boards sits below the fold.
-    await _scrollTo(tester, find.text('Boards'));
-    expect(_inDrawer(find.text('Boards')), findsOneWidget);
+    await _scrollTo(tester, find.text('Folders'));
+    expect(_inDrawer(find.text('Folders')), findsOneWidget);
     expect(_inDrawer(find.text('Inbox')), findsOneWidget);
     await _scrollTo(tester, find.text('Coffee'));
     await tester.tap(_inDrawer(find.text('Tokyo trip')));
@@ -125,21 +125,21 @@ void main() {
     expect(find.text('$expected of $_total places'), findsOneWidget);
   });
 
-  testWidgets('the Boards section collapses', (tester) async {
+  testWidgets('the Folders section collapses', (tester) async {
     await _pumpMap(tester);
     await _openDrawer(tester);
-    await _scrollTo(tester, find.text('All boards'));
+    await _scrollTo(tester, find.text('All folders'));
     await tester.drag(
       _inDrawer(find.byType(Scrollable)).first,
       const Offset(0, 150),
     );
     await tester.pumpAndSettle();
-    await tester.tap(_inDrawer(find.text('Boards')));
+    await tester.tap(_inDrawer(find.text('Folders')));
     await tester.pumpAndSettle();
-    expect(_inDrawer(find.text('All boards')), findsNothing);
+    expect(_inDrawer(find.text('All folders')), findsNothing);
     expect(_inDrawer(find.text('Inbox')), findsNothing);
     expect(
-      tester.getSemantics(_inDrawer(find.text('Boards'))),
+      tester.getSemantics(_inDrawer(find.text('Folders'))),
       isSemantics(hasExpandedState: true, isExpanded: false),
     );
   });
