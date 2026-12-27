@@ -152,9 +152,7 @@ void main() {
   });
 
   group('badges', () {
-    testWidgets('place card shows the badge instead of "Pinned"', (
-      tester,
-    ) async {
+    testWidgets('place card flags an unconfirmed location', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -162,8 +160,11 @@ void main() {
           ),
         ),
       );
-      expect(find.text(kLocationUnconfirmedFixLabel), findsOneWidget);
-      expect(find.text('Pinned'), findsNothing);
+      expect(find.byTooltip(kLocationUnconfirmedLabel), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp(kLocationUnconfirmedLabel)),
+        findsOneWidget,
+      );
 
       await tester.pumpWidget(
         MaterialApp(
@@ -178,8 +179,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text(kLocationUnconfirmedFixLabel), findsNothing);
-      expect(find.text('Pinned'), findsOneWidget);
+      expect(find.byTooltip(kLocationUnconfirmedLabel), findsNothing);
     });
 
     testWidgets('map pin is dashed and announced as unconfirmed', (

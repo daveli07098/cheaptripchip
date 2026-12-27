@@ -169,7 +169,7 @@ class ScoreBadge extends StatelessWidget {
               Text(
                 '$score/10',
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: _scoreGold,
                 ),

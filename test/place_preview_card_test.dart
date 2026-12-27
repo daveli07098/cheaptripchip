@@ -51,7 +51,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Preview Cafe'), findsOneWidget);
-    expect(find.text('Shibuya · Tokyo, Japan'), findsOneWidget);
+    expect(find.text('Shibuya'), findsOneWidget);
     expect(find.byType(ScoreBadge), findsOneWidget);
     // The category emoji carries a Semantics label (merged into the card's
     // tap target, so check the widget rather than the semantics tree).
@@ -100,7 +100,7 @@ void main() {
     const auto = BoardRef(
       key: 'new-finds',
       id: 'new-finds',
-      name: 'New finds',
+      name: 'Inbox',
       emoji: '📌',
     );
 
@@ -108,25 +108,21 @@ void main() {
       await tester.pumpWidget(_host(_place, () {}, boards: [trip, food]));
       await tester.pump();
       expect(find.text('Tokyo trip · Food list'), findsOneWidget);
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is Semantics && w.properties.label == 'Boards',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('📥'), findsNothing);
     });
 
-    testWidgets('"Not on a board" for New finds only', (tester) async {
+    testWidgets('the Inbox tag when only on the auto board', (tester) async {
       await tester.pumpWidget(_host(_place, () {}, boards: [auto]));
       await tester.pump();
-      expect(find.text('Not on a board'), findsOneWidget);
-      expect(find.text('New finds'), findsNothing);
+      expect(find.text('Inbox'), findsOneWidget);
+      expect(find.text('📥'), findsOneWidget);
     });
 
-    testWidgets('no line without board data', (tester) async {
+    testWidgets('no folder tag without board data', (tester) async {
       await tester.pumpWidget(_host(_place, () {}));
       await tester.pump();
-      expect(find.text('📋'), findsNothing);
+      expect(find.text('Inbox'), findsNothing);
+      expect(find.text('📥'), findsNothing);
     });
   });
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/board.dart';
+import '../models/inbox.dart';
 import '../models/place.dart';
 import '../models/place_area.dart';
 import '../models/shared_board.dart';
@@ -185,7 +186,7 @@ class BoardRef {
   final bool shared;
 
   /// The auto "New finds" board: places no board references.
-  bool get isAuto => key == kNewFindsBoardId;
+  bool get isAuto => key == inboxBoardId;
 
   /// Personal board ids are used as-is; shared ones get a `shared/` prefix
   /// so the two id spaces can never collide.
@@ -262,10 +263,10 @@ class BoardIndex {
     }
 
     const auto = BoardRef(
-      key: kNewFindsBoardId,
-      id: kNewFindsBoardId,
-      name: 'New finds',
-      emoji: '📌',
+      key: inboxBoardId,
+      id: inboxBoardId,
+      name: kInboxName,
+      emoji: kInboxEmoji,
     );
     final counts = <String, int>{};
     final unreferenced = <String>{};

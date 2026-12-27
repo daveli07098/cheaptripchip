@@ -2,12 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
-import '../data/map_filter.dart';
 import '../models/place.dart';
-import '../theme/app_theme.dart';
-import 'accessible_emoji.dart';
 import 'empty_state_card.dart';
 import 'onboarding_sheet.dart';
+import 'place_card.dart';
 import 'score_stars.dart';
 
 /// Snap fractions for [PlaceListSheet]. `kSheetHalf` matches Material 3's
@@ -259,7 +257,7 @@ class _PlaceListSheetState extends State<PlaceListSheet> {
                               icon: const Icon(Icons.add_link, size: 18),
                               label: const Text('Add a find'),
                               style: FilledButton.styleFrom(
-                                minimumSize: const Size(0, 44),
+                                minimumSize: const Size(0, 48),
                               ),
                             ),
                           ],
@@ -410,8 +408,11 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-/// Compact local row — intentionally NOT the feed's `PlaceCard`; this is a
-/// smaller, list-tuned rendering of a [Place] (same marker emoji).
+/// One sheet row: the shared [PlaceCard] at compact density. Every row
+/// must keep the same height — [_PlaceListSheetState._scrollToPlace] jumps
+/// to an unbuilt row by index × one measured row's height — so nothing here
+/// may add a line for only some places (PlaceCard keeps one name line and
+/// one meta line; the score badge sits in the trailing slot).
 class _PlaceRow extends StatelessWidget {
   const _PlaceRow({
     required this.place,
@@ -427,74 +428,21 @@ class _PlaceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-    final color = AppTheme.categoryColor(place.category, brightness);
-    final scheme = Theme.of(context).colorScheme;
-
-    return InkWell(
+    return PlaceCard(
+      place: place,
+      density: PlaceCardDensity.compact,
+      selected: selected,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        color: selected ? color.withValues(alpha: 0.12) : Colors.transparent,
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.18),
-                shape: BoxShape.circle,
-              ),
-              // Same emoji as the map pin (🍜 for a ramen place, not 🍽️).
-              child: AccessibleEmoji(
-                emoji: placeMarkerEmoji(place),
-                label: placeMarkerLabel(place),
-                fontSize: 18,
-                height: 1,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    place.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    place.hasRating
-                        ? '${place.areaLabel} · ★ ${place.rating!.toStringAsFixed(1)}'
-                        : place.areaLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: scheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (place.myScore != null) ...[
-              ScoreBadge(score: place.myScore!),
-              const SizedBox(width: 4),
-            ],
-            IconButton(
-              onPressed: onOpenDetail,
-              icon: const Icon(Icons.chevron_right),
-              tooltip: 'View details',
-            ),
-          ],
-        ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (place.myScore != null) ScoreBadge(score: place.myScore!),
+          IconButton(
+            onPressed: onOpenDetail,
+            icon: const Icon(Icons.chevron_right),
+            tooltip: 'View details',
+          ),
+        ],
       ),
     );
   }

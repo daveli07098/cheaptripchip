@@ -160,7 +160,7 @@ void main() {
     ];
     final sharedKey = BoardRef.keyFor('trip', shared: true);
 
-    test('BoardIndex maps places ↔ boards, with New finds for the rest', () {
+    test('BoardIndex maps places ↔ boards, with Inbox for the rest', () {
       final index = BoardIndex.from(
         places: MapPlaceIndex.from(_places).all,
         personal: personal,
@@ -175,14 +175,14 @@ void main() {
       expect(index.countOf('trip'), 2);
       expect(index.countOf(sharedKey), 1);
 
-      // Drop the shared board: cafe1 is on no board → "New finds", first.
+      // Drop the shared board: cafe1 is on no board → "Inbox", first.
       final noShared = BoardIndex.from(
         places: MapPlaceIndex.from(_places).all,
         personal: personal,
       );
-      expect(noShared.boards.first.key, kNewFindsBoardId);
+      expect(noShared.boards.first.key, inboxBoardId);
       expect(noShared.boardsOf('cafe1').single.isAuto, isTrue);
-      expect(noShared.countOf(kNewFindsBoardId), 1);
+      expect(noShared.countOf(inboxBoardId), 1);
     });
 
     test('ORs picked boards, ANDs with the other filters', () {

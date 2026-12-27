@@ -279,9 +279,7 @@ class _PickerBodyState extends State<_PickerBody> {
             ValueListenableBuilder<List<Board>>(
               valueListenable: BoardStore.instance.boards,
               builder: (context, boards, _) {
-                final storedBoards = boards.where(
-                  (b) => b.id != kNewFindsBoardId,
-                );
+                final storedBoards = boards.where((b) => b.id != inboxBoardId);
                 return Column(
                   children: [
                     for (final board in storedBoards)

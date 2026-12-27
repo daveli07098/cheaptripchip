@@ -352,5 +352,64 @@ void main() {
         expect(emits, 0);
       });
     });
+
+    group('addPlacesToBoard', () {
+      test('adds many places in one emit, by category section, and the '
+          'snapshot undoes it', () async {
+        final store = BoardStore.instance;
+        final board = await store.createBoard('Bulk');
+        await Future<void>.delayed(Duration.zero);
+        final ids = [for (final p in MockData.places.take(3)) p.id];
+
+        var emits = 0;
+        void count() => emits++;
+        store.boards.addListener(count);
+        final snapshots = await store.addPlacesToBoard(board.id, ids);
+        store.boards.removeListener(count);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(emits, 1);
+        expect(snapshots.single.id, board.id);
+        expect(snapshots.single.itemCount, 0);
+        final updated = store.byIdOrNull(board.id)!;
+        expect(updated.itemCount, 3);
+        for (final place in MockData.places.take(3)) {
+          final section = updated.sections.firstWhere(
+            (s) => s.placeIds.contains(place.id),
+          );
+          expect(section.title, place.category.labelEn);
+        }
+
+        await store.restoreBoards(snapshots);
+        await Future<void>.delayed(Duration.zero);
+        expect(store.byIdOrNull(board.id)!.itemCount, 0);
+      });
+
+      test('skips places already on the board; nothing new → no write, '
+          'empty snapshots', () async {
+        final store = BoardStore.instance;
+        final board = await store.createBoard('Bulk');
+        await Future<void>.delayed(Duration.zero);
+        final first = MockData.places[0].id;
+        final second = MockData.places[1].id;
+
+        await store.addPlacesToBoard(board.id, [first]);
+        await Future<void>.delayed(Duration.zero);
+        final snapshots = await store.addPlacesToBoard(board.id, [
+          first,
+          second,
+        ]);
+        await Future<void>.delayed(Duration.zero);
+        expect(snapshots.single.itemCount, 1);
+        expect(store.byIdOrNull(board.id)!.itemCount, 2);
+
+        expect(
+          await store.addPlacesToBoard(board.id, [first, second]),
+          isEmpty,
+        );
+        expect(await store.addPlacesToBoard('missing', [first]), isEmpty);
+        expect(await store.addPlacesToBoard(board.id, const []), isEmpty);
+      });
+    });
   });
 }

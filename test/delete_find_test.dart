@@ -13,7 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
-/// Unreferenced by any board, so it's listed on the auto "New finds" board.
+/// Unreferenced by any board, so it's listed on the auto "Inbox" board.
 const _fresh = Place(
   id: 'fresh',
   name: 'Fresh Find',
@@ -110,13 +110,13 @@ void main() {
     });
   });
 
-  testWidgets('"New finds" rows swipe to Delete (the find), with UNDO', (
+  testWidgets('"Inbox" rows swipe to Delete (the find), with UNDO', (
     tester,
   ) async {
     await PlaceStore.instance.add(_fresh);
     await pumpShell(tester);
     await openTab(tester, 'Boards');
-    await tester.tap(find.text('New finds'));
+    await tester.tap(find.text('Inbox'));
     await tester.pumpAndSettle();
 
     final row = find.widgetWithText(ListTile, _fresh.name);
@@ -135,7 +135,7 @@ void main() {
     await tester.tap(find.text('UNDO'));
     await tester.pumpAndSettle();
     expect(PlaceStore.instance.byIdOrNull(_fresh.id), isNotNull);
-    expect(find.text('New finds'), findsOneWidget);
+    expect(find.text('Inbox'), findsOneWidget);
   });
 
   testWidgets('personal board rows still swipe to Remove from the board', (

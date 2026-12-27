@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Mock places p1–p6; "Tokyo trip" holds p1+p3, "Coffee" p3+p4, so p2, p5
-/// and p6 fall into the auto "New finds" board.
+/// and p6 fall into the auto "Inbox" board.
 const _boards = [
   Board(
     id: 'b1',
@@ -65,7 +65,7 @@ void main() {
     // Favourites + Categories come first; Boards sits below the fold.
     await _scrollTo(tester, find.text('Boards'));
     expect(_inDrawer(find.text('Boards')), findsOneWidget);
-    expect(_inDrawer(find.text('New finds')), findsOneWidget);
+    expect(_inDrawer(find.text('Inbox')), findsOneWidget);
     await _scrollTo(tester, find.text('Coffee'));
     await tester.tap(_inDrawer(find.text('Tokyo trip')));
     await tester.pumpAndSettle();
@@ -104,8 +104,8 @@ void main() {
   testWidgets('board filter ANDs with the category filter', (tester) async {
     await _pumpMap(tester);
     await _openDrawer(tester);
-    await _scrollTo(tester, find.text('New finds'));
-    await tester.tap(_inDrawer(find.text('New finds')));
+    await _scrollTo(tester, find.text('Inbox'));
+    await tester.tap(_inDrawer(find.text('Inbox')));
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(390, 300));
     await tester.pumpAndSettle();
@@ -137,7 +137,7 @@ void main() {
     await tester.tap(_inDrawer(find.text('Boards')));
     await tester.pumpAndSettle();
     expect(_inDrawer(find.text('All boards')), findsNothing);
-    expect(_inDrawer(find.text('New finds')), findsNothing);
+    expect(_inDrawer(find.text('Inbox')), findsNothing);
     expect(
       tester.getSemantics(_inDrawer(find.text('Boards'))),
       isSemantics(hasExpandedState: true, isExpanded: false),

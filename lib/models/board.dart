@@ -4,10 +4,11 @@ import 'trip_plan.dart';
 ///
 /// A [Board] is a top-level trip/theme container. Each [BoardSection] groups
 /// saved places (referenced by [Place.id]) under a category within the board.
-/// Id of the auto-generated "New finds" board (see `newFindsBoard` in
-/// boards_screen.dart): the places no board references. It is never backed
-/// by [BoardStore] (no repository row).
-const String kNewFindsBoardId = 'new-finds';
+/// Id of the auto-generated "Inbox" board (see `inboxBoard` in
+/// models/inbox.dart): the places no board references. It is never backed
+/// by [BoardStore] (no repository row). The value predates the rename from
+/// "New finds" and is kept so persisted map filters still resolve.
+const String inboxBoardId = 'new-finds';
 
 class Board {
   const Board({

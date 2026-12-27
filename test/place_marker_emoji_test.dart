@@ -9,8 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
-/// A ramen restaurant: its pin shows 🍜 — so must its list row, preview
-/// card and feed card (they used to show the generic 🍽️).
+/// A ramen restaurant: its pin shows 🍜 — so must the thumbnail of its list
+/// row, preview card and feed card (they used to show the generic 🍽️, which
+/// now appears only as the card's small category badge).
 const _ramen = Place(
   id: 'ramen',
   name: 'Ramen Bar',
@@ -40,6 +41,24 @@ Future<void> _expectRamenOnly(WidgetTester tester, Widget child) async {
   );
 }
 
+/// The shared [PlaceCard]: the thumbnail carries the marker (🍜, labelled
+/// "Ramen"); the generic 🍽️ appears only in the small category badge.
+Future<void> _expectRamenWithCategoryBadge(
+  WidgetTester tester,
+  Widget child,
+) async {
+  await tester.pumpWidget(MaterialApp(home: Scaffold(body: child)));
+  await tester.pump();
+  expect(find.text(RestaurantType.ramen.emoji), findsOneWidget);
+  expect(find.text(PlaceCategory.restaurant.emoji), findsOneWidget);
+  expect(
+    find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.label == 'Ramen',
+    ),
+    findsOneWidget,
+  );
+}
+
 void main() {
   setUp(() => PhotoStore.instance.bindRepository(MemoryPhotoRepository()));
 
@@ -58,7 +77,7 @@ void main() {
   });
 
   testWidgets('list sheet row', (tester) async {
-    await _expectRamenOnly(
+    await _expectRamenWithCategoryBadge(
       tester,
       PlaceListSheet(
         places: const [_ramen],
@@ -82,12 +101,16 @@ void main() {
       ),
     );
     await tester.pump();
-    // Thumbnail fallback and the category line both show the marker.
-    expect(find.text(RestaurantType.ramen.emoji), findsNWidgets(2));
-    expect(find.text(PlaceCategory.restaurant.emoji), findsNothing);
+    // The thumbnail shows the marker; only the small badge shows the
+    // category.
+    expect(find.text(RestaurantType.ramen.emoji), findsOneWidget);
+    expect(find.text(PlaceCategory.restaurant.emoji), findsOneWidget);
   });
 
   testWidgets('feed card', (tester) async {
-    await _expectRamenOnly(tester, PlaceCard(place: _ramen, onTap: () {}));
+    await _expectRamenWithCategoryBadge(
+      tester,
+      PlaceCard(place: _ramen, onTap: () {}),
+    );
   });
 }

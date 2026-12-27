@@ -6,6 +6,7 @@ import '../data/map_filter.dart';
 import '../data/place_store.dart';
 import '../data/shared_board_store.dart';
 import '../models/board.dart';
+import '../models/inbox.dart';
 import '../models/place.dart';
 import '../models/shared_board.dart';
 import '../services/trip_share.dart';
@@ -24,7 +25,7 @@ import '../widgets/sign_in_gate.dart';
 import 'place_detail_sheet.dart';
 import 'trip_plan_screen.dart';
 
-export '../models/board.dart' show kNewFindsBoardId;
+export '../models/board.dart' show inboxBoardId;
 
 /// Boards (ANALYSIS.md §5): Board → Section → Item hierarchy, expandable.
 class BoardsScreen extends StatelessWidget {
@@ -66,7 +67,7 @@ class BoardsScreen extends StatelessWidget {
         final placesById = {for (final p in places) p.id: p};
         // Shared boards count as "referenced" too — otherwise sharing a
         // board would drop the owner's places back into "New finds".
-        final autoBoard = newFindsBoard(places, [
+        final autoBoard = inboxBoard(places, [
           ...storeBoards,
           for (final board in sharedBoards) board.board,
         ]);
@@ -215,40 +216,10 @@ class _EmptyBoardsState extends StatelessWidget {
   }
 }
 
-// [kNewFindsBoardId] (in models/board.dart) is the auto-generated "New
-// finds" board's id (see [newFindsBoard]). It is never backed by
+// [inboxBoardId] (in models/board.dart) is the auto-generated Inbox
+// board's id (see [inboxBoard] in models/inbox.dart). It is never backed by
 // [BoardStore] (no repository row), so boards_screen never offers
 // rename/delete/remove-place on it — only share and show on map.
-
-/// Auto-generated board (title 'New finds', emoji 📌) for [places] not
-/// referenced by any section in [boards], grouped one section per category.
-///
-/// Returns null when every place is already referenced by a board — i.e.
-/// there is nothing new to surface.
-Board? newFindsBoard(List<Place> places, List<Board> boards) {
-  final referencedIds = <String>{
-    for (final board in boards)
-      for (final section in board.sections) ...section.placeIds,
-  };
-  final unreferenced = places.where((p) => !referencedIds.contains(p.id));
-  if (unreferenced.isEmpty) return null;
-
-  // Group by category, preserving the order categories are first encountered.
-  final byCategory = <PlaceCategory, List<String>>{};
-  for (final place in unreferenced) {
-    byCategory.putIfAbsent(place.category, () => []).add(place.id);
-  }
-
-  return Board(
-    id: kNewFindsBoardId,
-    name: 'New finds',
-    emoji: '📌',
-    sections: [
-      for (final entry in byCategory.entries)
-        BoardSection(title: entry.key.labelEn, placeIds: entry.value),
-    ],
-  );
-}
 
 class _BoardCard extends StatefulWidget {
   const _BoardCard({
@@ -298,9 +269,9 @@ enum _BoardMenuAction {
 class _BoardCardState extends State<_BoardCard> {
   late bool _expanded = widget.initiallyExpanded;
 
-  /// The auto-generated "New finds" board (see [kNewFindsBoardId]) isn't a
+  /// The auto-generated "New finds" board (see [inboxBoardId]) isn't a
   /// stored [Board] — it never offers rename/delete/remove-place.
-  bool get _isAuto => widget.board.id == kNewFindsBoardId;
+  bool get _isAuto => widget.board.id == inboxBoardId;
 
   SharedBoard? get _shared => widget.shared;
 
@@ -709,7 +680,7 @@ class _SectionBlock extends StatefulWidget {
   final Map<String, Place> placesById;
 
   /// Rows are swipe-to-remove. False for the auto-generated "New finds"
-  /// board ([kNewFindsBoardId]) — not a stored [Board]; its rows swipe to
+  /// board ([inboxBoardId]) — not a stored [Board]; its rows swipe to
   /// delete the find instead — and for viewers of a shared board.
   final bool canRemove;
 
@@ -747,7 +718,7 @@ class _SectionBlockState extends State<_SectionBlock> {
 
   /// Rows of the auto "New finds" board: not on any board, so there is
   /// nothing to remove them from — their swipe and ⋮ delete the find itself.
-  bool get _isNewFinds => boardId == kNewFindsBoardId;
+  bool get _isNewFinds => boardId == inboxBoardId;
 
   /// Rows with a ⋮ menu and a swipe action.
   bool get _hasRowActions => widget.canRemove || _isNewFinds;

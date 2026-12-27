@@ -144,25 +144,25 @@ void main() {
     expect(find.text('Moved to Kyoto'), findsNothing);
   });
 
-  testWidgets('a board card stays expanded when "New finds" appears above '
+  testWidgets('a board card stays expanded when "Inbox" appears above '
       'it', (tester) async {
-    // Every place is on a board, so there is no "New finds" card yet.
+    // Every place is on a board, so there is no "Inbox" card yet.
     await BoardStore.instance.updateBoardPlaces(
       boardId: osaka.id,
       add: {for (final p in MockData.places) p.id},
       remove: const {},
     );
     await _pumpBoards(tester);
-    expect(find.text('New finds'), findsNothing);
+    expect(find.text('Inbox'), findsNothing);
     await tester.tap(find.text('Osaka'));
     await _settle(tester);
 
-    // Removing p5 leaves it on no board: "New finds" is inserted at the top.
+    // Removing p5 leaves it on no board: "Inbox" is inserted at the top.
     await _rowMenu(tester, 'Osaka', _p5.name);
     await tester.tap(find.text('Remove from board'));
     await _settle(tester);
 
-    expect(find.text('New finds'), findsOneWidget);
+    expect(find.text('Inbox'), findsOneWidget);
     expect(_inCard('Osaka', find.text(_p1.name)), findsOneWidget);
     expect(find.text('Removed from Osaka'), findsOneWidget);
 
@@ -171,7 +171,7 @@ void main() {
     expect(before.sections.expand((s) => s.placeIds), isNot(contains(_p5.id)));
     await tester.tap(find.text('UNDO'));
     await _settle(tester);
-    expect(find.text('New finds'), findsNothing);
+    expect(find.text('Inbox'), findsNothing);
     final restored = BoardStore.instance.byIdOrNull(osaka.id)!;
     final nightlife = restored.sections.indexWhere(
       (s) => s.placeIds.contains(_p5.id),

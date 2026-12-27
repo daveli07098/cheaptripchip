@@ -276,6 +276,35 @@ class BoardStore {
     await _repository.upsert(updated);
   }
 
+  /// Files every place in [placeIds] onto board [boardId] in one optimistic
+  /// update and one repository write — each into the section titled by its
+  /// `category.labelEn` (falling back to 'Saved' if unknown), same as
+  /// [updateBoardPlaces]. Places already on the board are skipped.
+  ///
+  /// Returns the pre-change snapshots for [restoreBoards] (undo): `[board]`
+  /// when something was added, empty when nothing changed (unknown board,
+  /// no ids, or all already on it).
+  Future<List<Board>> addPlacesToBoard(
+    String boardId,
+    List<String> placeIds,
+  ) async {
+    final board = byIdOrNull(boardId);
+    if (board == null || placeIds.isEmpty) return const [];
+
+    final sections = sectionsWithChanges(
+      board.sections,
+      add: placeIds,
+      sectionTitleFor: (placeId) =>
+          PlaceStore.instance.byIdOrNull(placeId)?.category.labelEn ?? 'Saved',
+    );
+    final before = {for (final s in board.sections) ...s.placeIds};
+    final after = {for (final s in sections) ...s.placeIds};
+    if (after.length == before.length) return const [];
+
+    await _replaceAll([board.copyWith(sections: sections)]);
+    return [board];
+  }
+
   /// Moves [placeId] off board [fromBoardId] (every section it sits in,
   /// pruning emptied sections — same rule as [removePlaceFromBoard]) and
   /// onto board [toBoardId], in the section titled by the place's

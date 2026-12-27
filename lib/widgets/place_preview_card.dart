@@ -5,11 +5,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/map_filter.dart';
 import '../data/photo_store.dart';
+import '../models/inbox.dart';
 import '../models/place.dart';
 import '../theme/app_theme.dart';
-import 'accessible_emoji.dart';
-import 'location_fix.dart';
-import 'place_photo.dart';
+import 'place_card.dart';
 import 'place_photo_actions.dart';
 import 'score_stars.dart';
 import 'show_snack.dart';
@@ -17,12 +16,12 @@ import 'show_snack.dart';
 /// Roughly how tall [PlacePreviewCard] renders at the default text scale —
 /// used to lift other floating map chrome (the attribution button) clear of
 /// it. Not a layout constraint: the card still sizes to its content.
-const double kPlacePreviewCardApproxHeight = 154;
+const double kPlacePreviewCardApproxHeight = 136;
 
-/// Google-Maps-style floating card for a tapped map pin: thumbnail, name,
-/// category + area, the user's score, which boards it's on (when [boards]
-/// is given), and Details / Maps / photo actions. Tapping the card body
-/// opens the details too.
+/// Google-Maps-style floating card for a tapped map pin: the shared
+/// [PlaceCard] (thumbnail, name, area · rating · folder tag for [boards],
+/// the user's score as its trailing badge) above Details / Maps / photo
+/// actions. Tapping the card body opens the details too.
 class PlacePreviewCard extends StatelessWidget {
   const PlacePreviewCard({
     super.key,
@@ -35,103 +34,49 @@ class PlacePreviewCard extends StatelessWidget {
   final VoidCallback onOpenDetails;
 
   /// The boards [place] is on (personal and shared), from the map's
-  /// [BoardIndex]. null hides the line; empty or only the auto "New finds"
-  /// board reads "Not on a board".
+  /// [BoardIndex]. null hides the folder tag; empty or only the auto Inbox
+  /// board shows the Inbox tag.
   final List<BoardRef>? boards;
 
-  static const double _thumbSize = 72;
+  /// The folder tag for [boards]: the real boards' names, or the Inbox
+  /// when the place is only on the auto board (or on none).
+  (String, bool)? get _folder {
+    final boards = this.boards;
+    if (boards == null) return null;
+    final names = [
+      for (final board in boards)
+        if (!board.isAuto) board.name,
+    ];
+    return names.isEmpty ? (kInboxName, true) : (names.join(' · '), false);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final color = AppTheme.categoryColor(place.category, theme.brightness);
-    final area = [
-      place.areaLabel,
-      place.region,
-    ].where((s) => s.trim().isNotEmpty).join(' · ');
+    final scheme = Theme.of(context).colorScheme;
+    final folder = _folder;
 
     return Material(
       color: scheme.surface,
       elevation: 6,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: AppRadius.lgAll,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpenDetails,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: SizedBox.square(
-                      dimension: _thumbSize,
-                      child: PlacePhoto(
-                        place: place,
-                        cacheWidth: (_thumbSize * 3).round(),
-                        fallback: _EmojiTile(place: place, color: color),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          place.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            AccessibleEmoji(
-                              emoji: placeMarkerEmoji(place),
-                              label: placeMarkerLabel(place),
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                area,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                            if (place.myScore != null) ...[
-                              const SizedBox(width: 8),
-                              ScoreBadge(score: place.myScore!),
-                            ],
-                          ],
-                        ),
-                        if (boards case final boards?) ...[
-                          const SizedBox(height: 4),
-                          _BoardsLine(boards: boards),
-                        ],
-                        if (!place.locationConfirmed) ...[
-                          const SizedBox(height: 4),
-                          // Details (or the card) opens the place page,
-                          // where it's fixed.
-                          const LocationUnconfirmedBadge(),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Row(
+      child: Padding(
+        padding: const EdgeInsets.only(top: AppSpace.xs),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PlaceCard(
+              place: place,
+              onTap: onOpenDetails,
+              folderLabel: folder?.$1,
+              folderIsInbox: folder?.$2 ?? false,
+              trailing: place.myScore == null
+                  ? null
+                  : ScoreBadge(score: place.myScore!),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+              child: Row(
                 children: [
                   _CardAction(
                     icon: Icons.info_outline,
@@ -153,8 +98,8 @@ class PlacePreviewCard extends StatelessWidget {
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -170,43 +115,6 @@ class PlacePreviewCard extends StatelessWidget {
     if (!ok && context.mounted) {
       showSnack(context, 'Could not open Google Maps');
     }
-  }
-}
-
-/// "📋 Tokyo trip · Food list" — the boards a place is on, or "Not on a
-/// board" when it's only in the auto "New finds" board.
-class _BoardsLine extends StatelessWidget {
-  const _BoardsLine({required this.boards});
-
-  final List<BoardRef> boards;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final names = [
-      for (final board in boards)
-        if (!board.isAuto) board.name,
-    ];
-    final onNone = names.isEmpty;
-    return Row(
-      children: [
-        const AccessibleEmoji(emoji: '📋', label: 'Boards', fontSize: 13),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            onNone ? 'Not on a board' : names.join(' · '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontStyle: onNone ? FontStyle.italic : FontStyle.normal,
-              fontWeight: onNone ? FontWeight.w400 : FontWeight.w600,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ],
-    );
   }
 }
 
@@ -230,32 +138,8 @@ class _CardAction extends StatelessWidget {
         label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
         style: TextButton.styleFrom(
           foregroundColor: Theme.of(context).colorScheme.onSurface,
-          minimumSize: const Size(0, 44),
+          minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 4),
-        ),
-      ),
-    );
-  }
-}
-
-/// No-photo thumbnail: the place's marker emoji on a square tinted with the
-/// category colour.
-class _EmojiTile extends StatelessWidget {
-  const _EmojiTile({required this.place, required this.color});
-
-  final Place place;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: color.withValues(alpha: 0.22),
-      child: Center(
-        child: AccessibleEmoji(
-          emoji: placeMarkerEmoji(place),
-          label: placeMarkerLabel(place),
-          fontSize: 32,
-          height: 1,
         ),
       ),
     );
