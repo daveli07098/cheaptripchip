@@ -6,7 +6,9 @@ import 'package:cheaptripchip/models/board.dart';
 import 'package:cheaptripchip/models/place.dart';
 import 'package:cheaptripchip/models/shared_board.dart';
 import 'package:cheaptripchip/screens/boards_screen.dart';
+import 'package:cheaptripchip/screens/folder_screen.dart';
 import 'package:cheaptripchip/services/auth_service.dart';
+import 'package:cheaptripchip/widgets/folder_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -49,10 +51,20 @@ SharedBoard _board() => SharedBoard(
   inviteCode: 'abcdefghijklmnopqrstuvwx',
 );
 
-Finder _inSharedCard(Finder finder) => find.descendant(
-  of: find.ancestor(of: find.text(_boardName), matching: find.byType(Card)),
-  matching: finder,
-);
+Finder _inSharedCard(Finder finder) =>
+    find.descendant(of: find.byType(FolderScreen), matching: finder);
+
+/// Opens [name]'s folder page from its tile in the Folders grid.
+Future<void> _openFolder(WidgetTester tester, String name) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(FolderTile),
+      matching: find.textContaining(name),
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(find.byType(FolderScreen), findsOneWidget);
+}
 
 Future<void> _pumpAs(WidgetTester tester, String uid) async {
   final repo = FakeSharedBoardRepository()..seed(_board(), [_place]);
@@ -61,15 +73,21 @@ Future<void> _pumpAs(WidgetTester tester, String uid) async {
     const MaterialApp(home: Scaffold(body: BoardsScreen())),
   );
   await tester.pump();
-  // Expand the shared board.
-  await tester.tap(find.text(_boardName));
-  await tester.pumpAndSettle();
+  // The grid tile shows the shared badge; open the folder page.
+  expect(
+    find.descendant(
+      of: find.byType(FolderTile),
+      matching: find.text('1 place · shared'),
+    ),
+    findsOneWidget,
+  );
+  await _openFolder(tester, _boardName);
 }
 
 Future<List<String>> _menuLabels(WidgetTester tester) =>
-    _popupLabels(tester, _inSharedCard(find.byTooltip('Board options')));
+    _popupLabels(tester, _inSharedCard(find.byTooltip('Folder options')));
 
-/// Labels of the ⋮ menu on the shared board's (only) place row.
+/// Labels of the ⋮ menu on the shared folder's (only) place row.
 Future<List<String>> _rowMenuLabels(WidgetTester tester) =>
     _popupLabels(tester, _inSharedCard(find.byTooltip('Place options')));
 
@@ -98,13 +116,11 @@ void main() {
   testWidgets('viewer sees no edit actions', (tester) async {
     await _pumpAs(tester, 'vera');
 
-    expect(find.text('Shared by Alice · View only'), findsOneWidget);
-    expect(await _menuLabels(tester), [
-      'Plan a trip ✨',
-      'Sharing info',
-      'Send a copy',
-      'Leave board',
-    ]);
+    expect(find.textContaining('Shared by Alice · View only'), findsOneWidget);
+    // Plan trip and Sharing are hero buttons, not ⋮ entries.
+    expect(find.widgetWithText(FilledButton, 'Plan trip'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Sharing'), findsOneWidget);
+    expect(await _menuLabels(tester), ['Send a copy', 'Leave folder']);
     // Rows are not swipe-to-remove, but can be saved as copies.
     expect(_inSharedCard(find.byType(Dismissible)), findsNothing);
     expect(_inSharedCard(find.byTooltip('Save to my places')), findsOneWidget);
@@ -115,48 +131,47 @@ void main() {
   ) async {
     await _pumpAs(tester, 'eddie');
 
-    expect(find.text('Shared by Alice · Can edit'), findsOneWidget);
+    expect(find.textContaining('Shared by Alice · Can edit'), findsOneWidget);
     expect(await _menuLabels(tester), [
-      'Plan a trip ✨',
       'Add places…',
-      'Sharing info',
       'Send a copy',
-      'Leave board',
+      'Leave folder',
     ]);
     expect(_inSharedCard(find.byType(Dismissible)), findsOneWidget);
     // Removal isn't swipe-only: the row's ⋮ offers it, next to saving a
     // copy (editors don't own the place).
     expect(await _rowMenuLabels(tester), [
       'Save to my places',
-      'Remove from board',
+      'Remove from folder',
     ]);
+    // Shared folders keep their own rules: no Move, no multi-select.
+    await tester.longPress(_inSharedCard(find.text(_place.name)));
+    await tester.pumpAndSettle();
+    expect(find.text('Move to…'), findsNothing);
   });
 
   testWidgets('owner manages the board', (tester) async {
     await _pumpAs(tester, 'alice');
 
-    expect(find.text('Shared · 3 people'), findsOneWidget);
+    expect(find.textContaining('shared with 3 people'), findsOneWidget);
     expect(await _menuLabels(tester), [
-      'Plan a trip ✨',
       'Add places…',
-      'Sharing settings…',
       'Send a copy',
       'Rename',
       'Delete',
     ]);
     expect(_inSharedCard(find.byTooltip('Save to my places')), findsNothing);
-    expect(await _rowMenuLabels(tester), ['Remove from board']);
+    expect(await _rowMenuLabels(tester), ['Remove from folder']);
   });
 
-  testWidgets('board ⋮ groups View / Share / Manage with dividers, and '
-      'says which share is live and which is a snapshot', (tester) async {
+  testWidgets('folder ⋮ groups Add / Send a copy / Manage with dividers, '
+      'and says the copy is a snapshot', (tester) async {
     await _pumpAs(tester, 'alice');
 
-    await tester.tap(_inSharedCard(find.byTooltip('Board options')));
+    await tester.tap(_inSharedCard(find.byTooltip('Folder options')));
     await tester.pumpAndSettle();
-    // Plan a trip, Add places… | Sharing settings…, Send a copy | Rename, Delete.
+    // Add places… | Send a copy | Rename, Delete.
     expect(find.byType(PopupMenuDivider), findsNWidgets(2));
-    expect(find.text('Invite link, people & roles'), findsOneWidget);
     expect(find.text('One-time snapshot — link or file'), findsOneWidget);
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
@@ -169,7 +184,7 @@ void main() {
 
     await tester.tap(_inSharedCard(find.byTooltip('Place options')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove from board'));
+    await tester.tap(find.text('Remove from folder'));
     await tester.pumpAndSettle();
 
     expect(SharedBoardStore.instance.placesOf('sb'), isEmpty);
@@ -188,15 +203,8 @@ void main() {
       const MaterialApp(home: Scaffold(body: BoardsScreen())),
     );
     await tester.pump();
-    await tester.tap(
-      find.descendant(
-        of: find.ancestor(
-          of: find.text('Only mine'),
-          matching: find.byType(Card),
-        ),
-        matching: find.byTooltip('Board options'),
-      ),
-    );
+    await _openFolder(tester, 'Only mine');
+    await tester.tap(find.byTooltip('Folder options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rename'));
     await tester.pumpAndSettle();
@@ -226,9 +234,11 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(BoardStore.instance.byIdOrNull(board.id)!.name, 'Kyoto spring');
+    // The page shows the new name live.
+    expect(find.text('Kyoto spring'), findsOneWidget);
   });
 
-  testWidgets('personal boards offer Share board… and Send a copy', (
+  testWidgets('personal folders offer Share (live) and Send a copy', (
     tester,
   ) async {
     await BoardStore.instance.createBoard('Only mine');
@@ -236,22 +246,19 @@ void main() {
       const MaterialApp(home: Scaffold(body: BoardsScreen())),
     );
     await tester.pump();
-    final card = find.ancestor(
-      of: find.text('Only mine'),
-      matching: find.byType(Card),
-    );
-    await tester.tap(
-      find.descendant(of: card, matching: find.byTooltip('Board options')),
-    );
+    await _openFolder(tester, 'Only mine');
+    await tester.tap(find.byTooltip('Folder options'));
     await tester.pumpAndSettle();
-    expect(find.text('Share board…'), findsOneWidget);
     expect(find.text('Send a copy'), findsOneWidget);
     expect(find.text('Rename'), findsOneWidget);
+    expect(find.text('Leave folder'), findsNothing);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
 
     // Guests need sign-in first; with no Firebase in this build (as in
     // tests) that's said up front instead of offering a sign-in that can't
-    // work, and the board stays personal.
-    await tester.tap(find.text('Share board…'));
+    // work, and the folder stays personal.
+    await tester.tap(find.widgetWithText(FilledButton, 'Share'));
     await tester.pumpAndSettle();
     expect(find.text('Sign in to share'), findsNothing);
     expect(

@@ -3,10 +3,32 @@ import 'package:cheaptripchip/data/local_repositories.dart';
 import 'package:cheaptripchip/data/mock_data.dart';
 import 'package:cheaptripchip/data/place_store.dart';
 import 'package:cheaptripchip/models/board.dart';
+import 'package:cheaptripchip/screens/folder_screen.dart';
 import 'package:cheaptripchip/screens/home_shell.dart';
+import 'package:cheaptripchip/widgets/folder_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// The shell's Folders tab.
+Finder _foldersTab() => find.descendant(
+  of: find.byType(BottomAppBar),
+  matching: find.text('Folders'),
+);
+
+/// Taps [name]'s tile in the Folders grid, opening its folder page.
+Future<void> _openFolder(WidgetTester tester, String name) async {
+  // Tap the tile itself (its centre), scrolled into view: its caption
+  // can sit under the navigation bar.
+  final tile = find.ancestor(
+    of: find.textContaining(name),
+    matching: find.byType(FolderTile),
+  );
+  await tester.ensureVisible(tile);
+  await tester.pumpAndSettle();
+  await tester.tap(tile);
+  await tester.pumpAndSettle();
+}
 
 /// Guest repositories seed MockData: "Tokyo Trip 2026" holds all six
 /// places, "Coffee & Quiet" two of them.
@@ -23,17 +45,18 @@ void main() {
       tester.widget<IndexedStack>(find.byType(IndexedStack).first).index!;
 
   Future<void> openBoards(WidgetTester tester) async {
-    await tester.tap(
-      find.descendant(
-        of: find.byType(BottomAppBar),
-        matching: find.text('Folders'),
-      ),
-    );
+    await tester.tap(_foldersTab());
     await tester.pumpAndSettle();
   }
 
-  Finder inCard(String board, Finder finder) =>
-      find.descendant(of: find.widgetWithText(Card, board), matching: finder);
+  /// Opens [board]'s folder page and taps its hero "Show on map".
+  Future<void> showOnMap(WidgetTester tester, String board) async {
+    await _openFolder(tester, board);
+    await tester.tap(find.widgetWithText(FilledButton, 'Show on map'));
+    await tester.pumpAndSettle();
+    // The folder page closed on the way to the map.
+    expect(find.byType(FolderScreen), findsNothing);
+  }
 
   testWidgets('"Show on map" switches to the map with only that board, '
       'replacing the search', (tester) async {
@@ -43,38 +66,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('0 places of $total', findRichText: true), findsOneWidget);
 
-    // With several boards every card starts collapsed, so this one is in
-    // view.
     await openBoards(tester);
-    await tester.tap(inCard('Coffee & Quiet', find.byTooltip('Show on map')));
-    await tester.pumpAndSettle();
+    await showOnMap(tester, 'Coffee & Quiet');
 
     expect(selectedTab(tester), 0);
     expect(find.text('Coffee & Quiet · 2'), findsOneWidget);
     expect(find.text('2 places of $total', findRichText: true), findsOneWidget);
   });
 
-  testWidgets('the ⋮ menu item does the same; an empty board says so', (
+  testWidgets('a whole board shows every place; an empty board says so', (
     tester,
   ) async {
     await tester.pumpWidget(const MaterialApp(home: HomeShell()));
     await tester.pumpAndSettle();
     await openBoards(tester);
 
-    await tester.tap(
-      inCard('Tokyo Trip 2026', find.byTooltip('Board options')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Show on map').last);
-    await tester.pumpAndSettle();
+    await showOnMap(tester, 'Tokyo Trip 2026');
     expect(selectedTab(tester), 0);
     expect(find.text('Tokyo Trip 2026 · $total'), findsOneWidget);
     expect(find.text('$total places', findRichText: true), findsOneWidget);
 
     await BoardStore.instance.createBoard('Empty plans');
     await openBoards(tester);
-    await tester.tap(inCard('Empty plans', find.byTooltip('Show on map')));
-    await tester.pumpAndSettle();
+    await showOnMap(tester, 'Empty plans');
     expect(selectedTab(tester), 0);
     expect(
       find.text('None of “Empty plans”’s places are on your map'),
@@ -101,8 +115,7 @@ void main() {
       ],
     );
     await openBoards(tester);
-    await tester.tap(inCard('Solo', find.byTooltip('Show on map')));
-    await tester.pumpAndSettle();
+    await showOnMap(tester, 'Solo');
 
     expect(selectedTab(tester), 0);
     expect(find.text('1 place of $total', findRichText: true), findsOneWidget);

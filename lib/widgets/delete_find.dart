@@ -91,3 +91,79 @@ Future<void> _restore(
     }
   }
 }
+
+/// Bulk [deleteFindWithUndo]: deletes every place in [places] and shows one
+/// "Deleted N places" SnackBar whose UNDO restores them all (in reverse
+/// order, so each lands back at its old index). Photos are discarded once
+/// the SnackBar closes without UNDO. Resolves to how many were deleted.
+Future<int> deleteFindsWithUndo(
+  ScaffoldMessengerState messenger,
+  List<Place> places,
+) async {
+  if (places.isEmpty) return 0;
+  if (places.length == 1) {
+    return await deleteFindWithUndo(messenger, places.single) ? 1 : 0;
+  }
+  final deleted = <DeletedPlace>[];
+  for (final place in places) {
+    try {
+      final removed = await PlaceStore.instance.deletePlace(place.id);
+      if (removed != null) deleted.add(removed);
+    } catch (error) {
+      debugPrint('deleteFindsWithUndo: ${place.id} failed: $error');
+    }
+  }
+  if (deleted.isEmpty) {
+    if (messenger.mounted) {
+      messenger
+        ..removeCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text("Couldn't delete — try again")),
+        );
+    }
+    return 0;
+  }
+  void discardAll() {
+    for (final d in deleted) {
+      unawaited(PhotoStore.instance.discardPhotoOf(d));
+    }
+  }
+
+  if (!messenger.mounted) {
+    discardAll();
+    return deleted.length;
+  }
+  messenger.removeCurrentSnackBar();
+  final controller = messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        deleted.length == 1
+            ? 'Deleted “${deleted.single.place.name}”'
+            : 'Deleted ${deleted.length} places',
+      ),
+      persist:
+          MediaQuery.maybeAccessibleNavigationOf(messenger.context) ?? false,
+      duration: _undoWindow,
+      action: SnackBarAction(
+        label: 'UNDO',
+        onPressed: () => unawaited(_restoreAll(messenger, deleted)),
+      ),
+    ),
+  );
+  unawaited(
+    controller.closed.then((reason) {
+      if (reason != SnackBarClosedReason.action) discardAll();
+    }),
+  );
+  return deleted.length;
+}
+
+/// Restores [deleted] newest-deletion first, so earlier indices stay valid.
+Future<void> _restoreAll(
+  ScaffoldMessengerState messenger,
+  List<DeletedPlace> deleted,
+) async {
+  for (final d in deleted.reversed) {
+    await _restore(messenger, d);
+  }
+}

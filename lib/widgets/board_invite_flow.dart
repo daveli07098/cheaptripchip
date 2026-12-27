@@ -18,14 +18,14 @@ Future<void> openBoardInvite(
 
   final signedIn = await ensureSignedInForSharing(
     context,
-    title: 'Open a shared board',
-    message: 'Sign in to join this board. It will appear in your Boards tab.',
+    title: 'Open a shared folder',
+    message: 'Sign in to join this folder. It will appear in Folders.',
   );
   if (!signedIn) return;
 
   try {
     final (result, board) = await SharedBoardStore.instance.join(invite);
-    final name = board == null ? 'the board' : '“${board.name}”';
+    final name = board == null ? 'the folder' : '“${board.name}”';
     switch (result) {
       case JoinResult.joined:
         onShowBoards();
@@ -43,6 +43,6 @@ Future<void> openBoardInvite(
     }
   } catch (e) {
     debugPrint('join board failed: $e');
-    say("Couldn't open the board. Check your connection and try again.");
+    say("Couldn't open the folder. Check your connection and try again.");
   }
 }

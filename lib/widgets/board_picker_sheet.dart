@@ -3,15 +3,16 @@ import 'package:flutter/material.dart';
 import '../data/board_store.dart';
 import '../models/board.dart';
 import '../models/place.dart';
+import '../theme/app_theme.dart';
 import '../utils/plural.dart';
 import 'new_board_dialog.dart';
 
-/// Label for the detail sheet's "Add to board" button, driven by which
-/// boards [placeId] is already saved to.
+/// Label for the detail sheet's "Add to folder" button, driven by which
+/// folders (boards) the place is already saved to.
 String addToBoardLabel(List<Board> containing) {
-  if (containing.isEmpty) return 'Add to board';
+  if (containing.isEmpty) return 'Add to folder';
   if (containing.length == 1) return 'In ${containing.first.name}';
-  return 'In ${containing.length} boards';
+  return 'In ${containing.length} folders';
 }
 
 /// Shows a "Moved to …" SnackBar whose UNDO puts both boards back as they
@@ -72,14 +73,14 @@ Future<bool> removeFromBoardWithUndo(
   return true;
 }
 
-/// "Add to board" picker: a Google-Maps-"Save to list"-style sheet listing
-/// every stored board with a checkbox toggled by [BoardStore.containsPlace],
-/// plus "New board…" at the bottom (the same [NewBoardDialog] as the Boards
-/// tab, name + emoji). Tapping a row toggles membership
+/// "Add to folder" picker: a Google-Maps-"Save to list"-style sheet listing
+/// every stored folder (board) with a checkbox toggled by
+/// [BoardStore.containsPlace], plus "New folder…" at the bottom (the same
+/// [NewBoardDialog] as the Folders tab, name + emoji). Tapping a row toggles membership
 /// immediately and the sheet stays open so several boards can be picked.
 ///
 /// With [moveFromBoardId] set (see [pickMoveTarget]) it is a single-choice
-/// "Move to board" picker instead: the source board is shown disabled as
+/// "Move to folder" picker instead: the source board is shown disabled as
 /// "Current", tapping another board (or creating one) closes the sheet and
 /// returns it — the caller performs the move, so it can animate the row out
 /// first and show the SnackBar where it is visible.
@@ -202,7 +203,7 @@ class _PickerBodyState extends State<_PickerBody> {
     }
   }
 
-  /// "New board…": the shared [NewBoardDialog] (name + emoji). In add mode
+  /// "New folder…": the shared [NewBoardDialog] (name + emoji). In add mode
   /// the board is created with the place already in it — one upsert, rather
   /// than createBoard + addPlaceToBoard, which reads back `boards` in
   /// between and can race the repository's asynchronous echo (see
@@ -239,13 +240,11 @@ class _PickerBodyState extends State<_PickerBody> {
     final count = plural(board.itemCount, 'place');
     return ListTile(
       enabled: !isCurrent,
-      leading: ExcludeSemantics(
-        child: Text(board.emoji, style: const TextStyle(fontSize: 22)),
-      ),
+      leading: _EmojiBadge(board.emoji),
       title: Text(board.name),
       subtitle: Text(alreadyThere ? '$count · already here' : count),
       trailing: isCurrent
-          ? const Text('Current', style: TextStyle(fontWeight: FontWeight.w600))
+          ? Text('Current', style: Theme.of(context).textTheme.labelLarge)
           : const Icon(Icons.drive_file_move_outline),
       onTap: isCurrent ? null : () => Navigator.pop(context, board),
     );
@@ -253,10 +252,13 @@ class _PickerBodyState extends State<_PickerBody> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        color: theme.colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.lg),
+        ),
       ),
       child: Padding(
         padding: EdgeInsets.only(
@@ -267,13 +269,15 @@ class _PickerBodyState extends State<_PickerBody> {
           padding: EdgeInsets.zero,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg,
+                AppSpace.lg,
+                AppSpace.lg,
+                AppSpace.xs,
+              ),
               child: Text(
-                _moving ? 'Move to board' : 'Add to board',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
+                _moving ? 'Move to folder' : 'Add to folder',
+                style: theme.textTheme.titleLarge,
               ),
             ),
             ValueListenableBuilder<List<Board>>(
@@ -297,15 +301,10 @@ class _PickerBodyState extends State<_PickerBody> {
                           onChanged: (newValue) =>
                               _toggle(board, newValue == false),
                           controlAffinity: ListTileControlAffinity.trailing,
-                          // The tile's own title already carries the board
+                          // The tile's own title already carries the folder
                           // name for screen readers — just hide the raw emoji
                           // glyph rather than re-labelling it (WCAG 1.4.1).
-                          secondary: ExcludeSemantics(
-                            child: Text(
-                              board.emoji,
-                              style: const TextStyle(fontSize: 22),
-                            ),
-                          ),
+                          secondary: _EmojiBadge(board.emoji),
                           title: Text(board.name),
                           subtitle: Text(plural(board.itemCount, 'place')),
                         ),
@@ -314,13 +313,22 @@ class _PickerBodyState extends State<_PickerBody> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.add),
-              title: const Text('New board…'),
+              leading: CircleAvatar(
+                backgroundColor: theme.colorScheme.primaryContainer,
+                foregroundColor: theme.colorScheme.primary,
+                child: const Icon(Icons.create_new_folder_outlined),
+              ),
+              title: const Text('New folder…'),
               onTap: _createNew,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg,
+                0,
+                AppSpace.lg,
+                AppSpace.lg,
+              ),
               child: Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton.tonal(
@@ -331,6 +339,30 @@ class _PickerBodyState extends State<_PickerBody> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A folder's emoji on a soft tile. The row's title already names the
+/// folder for screen readers, so the raw glyph is hidden (WCAG 1.4.1).
+class _EmojiBadge extends StatelessWidget {
+  const _EmojiBadge(this.emoji);
+
+  final String emoji;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: AppRadius.smAll,
+        ),
+        child: Text(emoji, style: const TextStyle(fontSize: 20, height: 1)),
       ),
     );
   }

@@ -18,7 +18,7 @@ typedef UrlLauncher = Future<bool> Function(Uri uri);
 Future<bool> _launchExternal(Uri uri) =>
     launchUrl(uri, mode: LaunchMode.externalApplication);
 
-/// Board ⋮ → "Plan a trip ✨": asks for [TripPlanOptions], plans [board]'s
+/// A folder's "Plan trip" button: asks for [TripPlanOptions], plans [board]'s
 /// places (AI, else the on-device fallback) and opens [TripPlanScreen].
 /// [onSave] persists the plan with the board — null for boards that can't
 /// store one (shared boards, the auto "New finds" board), whose plan then
@@ -366,7 +366,7 @@ class _TripPlanScreenState extends State<TripPlanScreen> {
                   _plan.source == TripPlanSource.ai
                       ? 'Planned with AI'
                       : 'Planned by distance',
-                  saved ? 'saved with the board' : 'not saved',
+                  saved ? 'saved with the folder' : 'not saved',
                 ].join(' · '),
                 style: Theme.of(context).textTheme.bodySmall,
               ),

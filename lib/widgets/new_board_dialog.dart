@@ -27,7 +27,7 @@ const Map<String, String> _kBoardEmojiChoices = {
   '⭐': 'Star',
 };
 
-/// "New board" dialog: name + emoji picker → [BoardStore.createBoard]; pops
+/// "New folder" dialog (a board in code): name + emoji picker → [BoardStore.createBoard]; pops
 /// the created [Board] (null when cancelled). Every create path uses it —
 /// the Boards tab's FAB / empty state ([showAndContinue]) and the board
 /// picker's "New board…" — so they all offer the same name + emoji.
@@ -104,7 +104,7 @@ class _NewBoardDialogState extends State<NewBoardDialog> {
       if (!mounted) return;
       setState(() => _busy = false);
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(content: Text("Couldn't create the board. Try again.")),
+        const SnackBar(content: Text("Couldn't create the folder. Try again.")),
       );
     }
   }
@@ -112,7 +112,7 @@ class _NewBoardDialogState extends State<NewBoardDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('New board'),
+      title: const Text('New folder'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -124,7 +124,7 @@ class _NewBoardDialogState extends State<NewBoardDialog> {
               enabled: !_busy,
               maxLength: 40,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(hintText: 'Board name'),
+              decoration: const InputDecoration(hintText: 'Folder name'),
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) {
                 if (_canCreate) _create();
@@ -132,8 +132,8 @@ class _NewBoardDialogState extends State<NewBoardDialog> {
             ),
             const SizedBox(height: 4),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: AppSpace.xs,
+              runSpacing: AppSpace.xs,
               children: [
                 for (final entry in _kBoardEmojiChoices.entries)
                   _EmojiChoice(
@@ -156,7 +156,6 @@ class _NewBoardDialogState extends State<NewBoardDialog> {
         ),
         FilledButton(
           onPressed: _canCreate ? _create : null,
-          style: FilledButton.styleFrom(backgroundColor: AppTheme.coral),
           child: _busy
               ? const SizedBox(
                   width: 18,
@@ -195,22 +194,20 @@ class _EmojiChoice extends StatelessWidget {
           onTap: onTap,
           customBorder: const CircleBorder(),
           child: Container(
-            width: 40,
-            height: 40,
+            width: 48,
+            height: 48,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: selected
-                  ? AppTheme.coral.withValues(alpha: 0.18)
-                  : Colors.transparent,
+              color: selected ? scheme.primaryContainer : Colors.transparent,
               border: Border.all(
                 color: selected
-                    ? AppTheme.coral
+                    ? scheme.primary
                     : scheme.outline.withValues(alpha: 0.4),
                 width: selected ? 2 : 1,
               ),
             ),
-            child: Text(emoji, style: const TextStyle(fontSize: 18)),
+            child: Text(emoji, style: const TextStyle(fontSize: 20)),
           ),
         ),
       ),
