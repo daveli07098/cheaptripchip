@@ -26,7 +26,7 @@ Future<bool> ensureSignedInForSharing(
       messenger.showSnackBar(SnackBar(content: Text(text)));
 
   if (!AuthService.instance.isConfigured) {
-    say("Shared boards need sign-in, which isn't set up in this build.");
+    say("Shared folders need sign-in, which isn't set up in this build.");
     return false;
   }
   final signIn = await showConfirmDialog(

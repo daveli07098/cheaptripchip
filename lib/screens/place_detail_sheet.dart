@@ -53,8 +53,8 @@ class PlaceDetailSource {
   static const mine = PlaceDetailSource._();
 
   /// The user's own place, opened from their personal board
-  /// [personalBoardId] — same as [mine], plus a "Move to another board"
-  /// action.
+  /// [personalBoardId] — same as [mine], plus a folder-row "Move…" to another
+  /// folder.
   factory PlaceDetailSource.personalBoard(String boardId) =>
       PlaceDetailSource._(personalBoardId: boardId);
 
@@ -1261,7 +1261,7 @@ class _ActionBar extends StatelessWidget {
         ),
         PopupMenuItem(
           value: _MoreAction.delete,
-          child: Text('Delete find', style: TextStyle(color: error)),
+          child: Text('Delete place', style: TextStyle(color: error)),
         ),
       ],
       child: const _ActionFace(icon: Icons.more_vert, label: 'More'),

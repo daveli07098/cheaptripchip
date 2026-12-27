@@ -263,7 +263,7 @@ void main() {
     expect(find.text('Sign in to share'), findsNothing);
     expect(
       find.text(
-        "Shared boards need sign-in, which isn't set up in this build.",
+        "Shared folders need sign-in, which isn't set up in this build.",
       ),
       findsOneWidget,
     );

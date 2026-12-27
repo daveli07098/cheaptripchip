@@ -324,7 +324,7 @@ extension on _PlaceListSheetState {
       onDismissed: (_) => onDelete(place),
       child: Semantics(
         customSemanticsActions: {
-          CustomSemanticsAction(label: 'Delete find'): () => onDelete(place),
+          CustomSemanticsAction(label: 'Delete place'): () => onDelete(place),
         },
         child: row,
       ),

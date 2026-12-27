@@ -139,7 +139,7 @@ class _FeedScreenState extends State<FeedScreen> {
           for (final shared in SharedBoardStore.instance.boards.value)
             shared.board,
         ];
-        // An empty store shows its own "Add a find" button in the empty
+        // An empty store shows its own "Add a place" button in the empty
         // state, so the FAB would only duplicate it.
         final emptyStore = loaded.isEmpty;
         return Scaffold(

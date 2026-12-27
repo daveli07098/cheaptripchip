@@ -175,7 +175,7 @@ void main() {
     expect(PlaceStore.instance.byIdOrNull('p3'), isNotNull);
   });
 
-  testWidgets('place page "Delete find" confirms, closes and offers UNDO', (
+  testWidgets('place page "Delete place" confirms, closes and offers UNDO', (
     tester,
   ) async {
     await pumpFeed(tester);
@@ -189,7 +189,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(more);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete find'));
+      await tester.tap(find.text('Delete place'));
       await tester.pumpAndSettle();
     }
 

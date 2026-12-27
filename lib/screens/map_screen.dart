@@ -414,7 +414,7 @@ class _MapScreenState extends State<MapScreen>
         showSnack(
           context,
           name == null
-              ? 'None of this board’s places are on your map'
+              ? 'None of this folder’s places are on your map'
               : 'None of “$name”’s places are on your map',
         );
         return;

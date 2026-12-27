@@ -159,9 +159,9 @@ List<Widget> _activeChips(
     for (final key in filter.boards)
       if (boardIndex.byKey(key) case final board?)
         _FilterChip(
-          leading: AccessibleEmoji(emoji: board.emoji, label: 'Board'),
+          leading: AccessibleEmoji(emoji: board.emoji, label: 'Folder'),
           label: '${board.name} · ${boardIndex.countOf(key)}',
-          clearLabel: 'Clear board filter ${board.name}',
+          clearLabel: 'Clear folder filter ${board.name}',
           onClear: () => filters.removeBoard(key),
         ),
     if (filter.activeCount >= 2) _ClearAllChip(onClear: filters.clearFilters),

@@ -94,7 +94,7 @@ void main() {
         of: find.byWidgetPredicate(
           (w) =>
               w is Semantics &&
-              w.properties.label == 'Clear board filter Tokyo trip',
+              w.properties.label == 'Clear folder filter Tokyo trip',
         ),
         matching: find.byType(InkWell),
       ),

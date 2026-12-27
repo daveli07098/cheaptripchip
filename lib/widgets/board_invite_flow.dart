@@ -39,7 +39,7 @@ Future<void> openBoardInvite(
           'turned off. Ask for a new one.',
         );
       case JoinResult.signedOut:
-        say('Sign in to open shared boards.');
+        say('Sign in to open shared folders.');
     }
   } catch (e) {
     debugPrint('join board failed: $e');
