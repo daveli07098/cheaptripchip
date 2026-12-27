@@ -39,8 +39,8 @@ void main() {
     return tester.getSize(find.byType(PlaceSearchPill));
   }
 
-  testWidgets('56 tall at the default text scale', (tester) async {
-    expect((await pumpAt(tester, 1)).height, 56);
+  testWidgets('52 tall at the default text scale', (tester) async {
+    expect((await pumpAt(tester, 1)).height, 52);
   });
 
   for (final scale in [1.3, 2.0]) {
@@ -48,7 +48,7 @@ void main() {
       controller.text = 'ramen';
       final size = await pumpAt(tester, scale);
       expect(tester.takeException(), isNull);
-      expect(size.height, greaterThanOrEqualTo(56));
+      expect(size.height, greaterThanOrEqualTo(52));
       // The field's own box holds its (scaled) text line.
       final field = tester.getSize(find.byType(TextField));
       final text = tester.getSize(find.text('ramen'));

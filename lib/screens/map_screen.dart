@@ -278,6 +278,17 @@ class _MapScreenState extends State<MapScreen>
     if (fit != null) _flyToFit(fit);
   }
 
+  /// The chip row's "✨ Ask": asks the typed text, or — with nothing typed —
+  /// focuses the search field so the suggestions show.
+  void _onAskChip() {
+    final text = _filters.search.text.trim();
+    if (text.isNotEmpty) {
+      _ask(text);
+    } else {
+      _searchFocusNode.requestFocus();
+    }
+  }
+
   /// "Ask your places": [question] goes to AI (or the keyword
   /// fallback) with the map's visible centre as "near me"; the answer
   /// shows as AI results and the build fits the camera to them.
@@ -439,7 +450,21 @@ class _MapScreenState extends State<MapScreen>
         if (isFinitePlace(p)) p.location,
     ];
     if (points.isEmpty) return null;
-    final padding = EdgeInsets.fromLTRB(48, 96, 48, 48 + _sheetPixels(context));
+    // Top clears the search bar and the chip row floating over the map,
+    // plus a pin's own 48dp height (its tip sits on the point, the body
+    // above it).
+    final topChrome =
+        MediaQuery.paddingOf(context).top +
+        kPlaceSearchPillHeight +
+        kChipSlotHeight +
+        AppSpace.lg +
+        48;
+    final padding = EdgeInsets.fromLTRB(
+      48,
+      topChrome,
+      48,
+      48 + _sheetPixels(context),
+    );
     if (points.length == 1) {
       // A single point has zero-size bounds; fit a small box around it.
       final c = points.first;
@@ -601,12 +626,14 @@ class _MapScreenState extends State<MapScreen>
     );
     // OSM has no dark-tile variant, so dark mode is simulated by
     // inverting/hue-rotating the same tiles — with ONE colour filter over
-    // the whole layer (flutter_map's darkModeTilesContainerBuilder), not
-    // one per tile (darkModeTileBuilder), which cost a filter pass per
-    // visible tile every frame of a pan or animation.
+    // the whole layer, not one per tile (flutter_map's darkModeTileBuilder),
+    // which cost a filter pass per visible tile every frame of a pan or
+    // animation. Tuned (see [_darkTileMatrix]) so water stays bluish and
+    // parks greenish instead of the stock invert's harsh result.
     return _tileLayer = brightness == Brightness.dark
-        ? Builder(
-            builder: (context) => darkModeTilesContainerBuilder(context, tiles),
+        ? ColorFiltered(
+            colorFilter: ColorFilter.matrix(_darkTileMatrix),
+            child: tiles,
           )
         : tiles;
   }
@@ -759,7 +786,9 @@ class _MapScreenState extends State<MapScreen>
                 child: Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.md,
+                      ),
                       child: PlaceSearchPill(
                         controller: _filters.search,
                         focusNode: _searchFocusNode,
@@ -781,27 +810,50 @@ class _MapScreenState extends State<MapScreen>
                         ),
                       ),
                     ),
+                    MapChipRow(
+                      filters: _filters,
+                      index: index,
+                      boardIndex: boardIndex,
+                      onAsk: _onAskChip,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.md,
+                      ),
+                    ),
+                    // Only while the field is focused and empty.
                     AskSuggestions(
                       controller: _filters.search,
                       focusNode: _searchFocusNode,
                       suggestions: _filters.suggestionsFor(loaded),
                       onAsk: _ask,
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpace.md,
+                        0,
+                        AppSpace.md,
+                        AppSpace.sm,
+                      ),
                     ),
-                    ActiveFilterChips(
-                      filters: _filters,
-                      index: index,
-                      boardIndex: boardIndex,
-                      padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
-                    ),
-                    AiResultsChip(
-                      filters: _filters,
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    ),
-                    MapTileBanner(
-                      monitor: _tileHealth,
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    ),
+                    // The one status slot: the AI answer wins over the
+                    // "map unavailable" banner.
+                    if (_filters.aiResult != null && _filter.hasAiResults)
+                      AiResultsChip(
+                        filters: _filters,
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpace.md,
+                          0,
+                          AppSpace.md,
+                          0,
+                        ),
+                      )
+                    else
+                      MapTileBanner(
+                        monitor: _tileHealth,
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpace.md,
+                          0,
+                          AppSpace.md,
+                          0,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -813,7 +865,6 @@ class _MapScreenState extends State<MapScreen>
                 sheetController: _sheetExtentController,
                 onSelectPlace: (place) => _selectFromList(context, place),
                 onOpenDetail: (place) => _openDetail(context, place),
-                onAddFind: widget.onAddFind,
                 onDeletePlace: (place) =>
                     deleteFindWithUndo(ScaffoldMessenger.of(context), place),
               ),
@@ -831,6 +882,38 @@ class _MapScreenState extends State<MapScreen>
       },
     );
   }
+}
+
+/// Dark-mode tile filter: CSS `invert(1) hue-rotate(180deg) brightness(.82)
+/// contrast(.92)`, pre-multiplied into one 5x4 matrix. Invert + a 180° hue
+/// rotation flips lightness but keeps hues, so water stays blue and parks
+/// green; the brightness/contrast cut stops the flipped map glaring.
+final List<double> _darkTileMatrix = _composeDarkTileMatrix();
+
+List<double> _composeDarkTileMatrix() {
+  // hue-rotate(180deg) linear part (cos = -1, sin = 0).
+  const hue = [
+    [-0.574, 1.430, 0.144],
+    [0.426, 0.430, 0.144],
+    [0.426, 1.430, -0.856],
+  ];
+  const scale = 0.82 * 0.92; // brightness × contrast
+  // contrast pivots on mid-grey (128), brightness scales the result.
+  const offset = 128 * (1 - 0.92) * 0.82;
+  final out = <double>[];
+  for (final row in hue) {
+    // invert = (255 - c): linear part is -I, offset 255 on every channel.
+    final invertedRowOffset = 255 * (row[0] + row[1] + row[2]);
+    out.addAll([
+      -row[0] * scale,
+      -row[1] * scale,
+      -row[2] * scale,
+      0,
+      invertedRowOffset * scale + offset,
+    ]);
+  }
+  out.addAll(const [0, 0, 0, 1, 0]);
+  return out;
 }
 
 /// Renders [places] as pins, grid-clustering them per [clusterPlaces].
@@ -1030,9 +1113,9 @@ class _PreviewCardLayer extends StatelessWidget {
             : kSheetPeek;
         final sheetPixels = MediaQuery.of(context).size.height * fraction;
         return Positioned(
-          left: 12,
-          right: 12,
-          bottom: sheetPixels + 12,
+          left: AppSpace.md,
+          right: AppSpace.md,
+          bottom: sheetPixels + AppSpace.md,
           child: child!,
         );
       },

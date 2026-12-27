@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import '../models/place.dart';
+import '../theme/tokens.dart';
+import '../utils/plural.dart';
 import 'empty_state_card.dart';
 import 'onboarding_sheet.dart';
 import 'place_card.dart';
@@ -11,21 +13,16 @@ import 'score_stars.dart';
 /// Snap fractions for [PlaceListSheet]. `kSheetHalf` matches Material 3's
 /// documented default `halfExpandedRatio` (0.5); peek/full are custom to
 /// this map screen.
-const double kSheetPeek = 0.22;
+const double kSheetPeek = 0.18;
 const double kSheetHalf = 0.5;
 const double kSheetFull = 0.92;
 
-/// Every snap stop, including two in-between detents. With only
-/// peek/half/full, any release between them animated the sheet a long way
-/// from where the finger let go — smooth, but it felt like the sheet
-/// "leapt". Closer stops keep it near the release point.
-const List<double> kSheetSnapSizes = [
-  kSheetPeek,
-  0.36,
-  kSheetHalf,
-  0.72,
-  kSheetFull,
-];
+/// Every snap stop: peek, half and full.
+const List<double> kSheetSnapSizes = [kSheetPeek, kSheetHalf, kSheetFull];
+
+/// Room kept under the last row so the shell's docked centre ＋ button
+/// (≈60dp) never covers it.
+const double kSheetFabClearance = 88;
 
 /// Lets [MapScreen] drive [PlaceListSheet]'s internal list — specifically,
 /// scroll a given place's row into view when its map pin is tapped — without
@@ -62,7 +59,7 @@ class PlaceListSheet extends StatefulWidget {
     required this.selectedId,
     required this.onSelectPlace,
     required this.onOpenDetail,
-    required this.onAddFind,
+    this.onAddFind,
     this.onDeletePlace,
     this.controller,
     this.sheetController,
@@ -74,9 +71,9 @@ class PlaceListSheet extends StatefulWidget {
   final ValueChanged<Place> onSelectPlace;
   final ValueChanged<Place> onOpenDetail;
 
-  /// Invoked by the header's "Add a find" button (moved here from the map's
-  /// FAB so it stays reachable regardless of the sheet's drag extent).
-  final VoidCallback onAddFind;
+  /// Unused: the sheet's "Add a find" button moved to the shell's docked
+  /// centre ＋. Kept so existing callers still compile.
+  final VoidCallback? onAddFind;
 
   /// Swipe a row end-to-start (or its "Delete find" a11y action) to delete
   /// the find; rows aren't swipeable when null. A horizontal swipe doesn't
@@ -183,7 +180,8 @@ class _PlaceListSheetState extends State<PlaceListSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
     return DraggableScrollableSheet(
       controller: widget.sheetController,
@@ -200,10 +198,13 @@ class _PlaceListSheetState extends State<PlaceListSheet> {
         return Container(
           decoration: BoxDecoration(
             color: scheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: _sheetTopRadius,
+            // Outline instead of a black shadow, which vanishes on dark
+            // surfaces; the theme's shadow still lifts it in light mode.
+            border: Border(top: BorderSide(color: scheme.outlineVariant)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
+                color: theme.shadowColor.withValues(alpha: 0.2),
                 blurRadius: 16,
                 offset: const Offset(0, -4),
               ),
@@ -218,7 +219,7 @@ class _PlaceListSheetState extends State<PlaceListSheet> {
           child: CustomScrollView(
             controller: scrollController,
             slivers: [
-              // Pinned so "Add a find" stays reachable when the list is
+              // Pinned so the title stays visible when the list is
               // scrolled. It is still inside this scroll view, so a drag
               // that starts on it moves the sheet exactly as before.
               PinnedHeaderSliver(
@@ -227,9 +228,7 @@ class _PlaceListSheetState extends State<PlaceListSheet> {
                   // rounded top corners.
                   decoration: BoxDecoration(
                     color: scheme.surface,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(24),
-                    ),
+                    borderRadius: _sheetTopRadius,
                   ),
                   child: Column(
                     key: _headerKey,
@@ -237,30 +236,16 @@ class _PlaceListSheetState extends State<PlaceListSheet> {
                     children: [
                       const _DragHandle(),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${widget.places.length} of ${widget.total} places',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: scheme.onSurface.withValues(
-                                    alpha: 0.6,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            FilledButton.icon(
-                              onPressed: widget.onAddFind,
-                              icon: const Icon(Icons.add_link, size: 18),
-                              label: const Text('Add a find'),
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(0, 48),
-                              ),
-                            ),
-                          ],
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpace.xl,
+                          0,
+                          AppSpace.xl,
+                          AppSpace.sm,
+                        ),
+                        child: _SheetTitle(
+                          shown: widget.places.length,
+                          total: widget.total,
+                          area: _commonCity(widget.places),
                         ),
                       ),
                     ],
@@ -275,7 +260,9 @@ class _PlaceListSheetState extends State<PlaceListSheet> {
               else
                 SliverPadding(
                   padding: EdgeInsets.only(
-                    bottom: 24 + MediaQuery.of(context).padding.bottom,
+                    bottom:
+                        kSheetFabClearance +
+                        MediaQuery.of(context).padding.bottom,
                   ),
                   sliver: SliverList.builder(
                     itemCount: widget.places.length,
@@ -319,18 +306,17 @@ extension on _PlaceListSheetState {
       background: Container(
         color: scheme.error,
         alignment: Alignment.centerRight,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.delete_outline, color: scheme.onError),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppSpace.sm),
             Text(
               'Delete',
-              style: TextStyle(
-                color: scheme.onError,
-                fontWeight: FontWeight.w600,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.labelLarge?.copyWith(color: scheme.onError),
             ),
           ],
         ),
@@ -346,23 +332,83 @@ extension on _PlaceListSheetState {
   }
 }
 
+const BorderRadius _sheetTopRadius = BorderRadius.vertical(
+  top: Radius.circular(AppRadius.lg),
+);
+
+/// The city every one of [places] is in, or null when they span several (or
+/// any has none) — shown next to the title as the area the view is in.
+String? _commonCity(List<Place> places) {
+  if (places.isEmpty) return null;
+  final city = places.first.city.trim();
+  if (city.isEmpty || city == 'Unknown') return null;
+  for (final place in places) {
+    if (place.city.trim() != city) return null;
+  }
+  return city;
+}
+
+/// "N places" (+ " · Area" when the view is in one city) and, only while a
+/// filter hides some places, a secondary "of M".
+class _SheetTitle extends StatelessWidget {
+  const _SheetTitle({required this.shown, required this.total, this.area});
+
+  final int shown;
+  final int total;
+  final String? area;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final filtered = total > shown;
+    final secondary = theme.textTheme.bodyMedium?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    return Semantics(
+      header: true,
+      child: Row(
+        children: [
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: plural(shown, 'place')),
+                if (filtered) TextSpan(text: ' of $total', style: secondary),
+              ],
+            ),
+            style: theme.textTheme.titleMedium,
+            maxLines: 1,
+          ),
+          if (area != null)
+            Flexible(
+              child: Text(
+                ' · $area',
+                style: secondary,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _DragHandle extends StatelessWidget {
   const _DragHandle();
 
   @override
   Widget build(BuildContext context) {
-    // >=48dp touch target around a slim visual pill, matching Material's
-    // minimum recommended tap-target size.
+    // A slim visual pill; the whole pinned header is the drag target, so
+    // the handle itself needn't be a 48dp box.
     return SizedBox(
-      height: 48,
+      height: AppSpace.xl + AppSpace.sm,
       child: Center(
         child: Container(
           width: 40,
           height: 4,
           decoration: BoxDecoration(
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurface.withValues(alpha: 0.25),
+            color: Theme.of(context).colorScheme.outlineVariant,
             borderRadius: BorderRadius.circular(2),
           ),
         ),
@@ -385,18 +431,27 @@ class _EmptyState extends StatelessWidget {
         icon: Icons.search_off,
         title: 'No matches',
         body: 'Try another search, or clear the filters.',
-        padding: EdgeInsets.fromLTRB(32, 8, 32, 24),
+        padding: EdgeInsets.fromLTRB(
+          AppSpace.xxl,
+          AppSpace.sm,
+          AppSpace.xxl,
+          kSheetFabClearance,
+        ),
       );
     }
-    // The header's "Add a find" button is the add action, so it isn't
-    // repeated here.
+    // The shell's centre ＋ is the add action, so it isn't repeated here.
     return EmptyStateCard(
       icon: Icons.travel_explore,
-      title: 'No finds yet',
+      title: 'No places yet',
       body:
-          'Tap Add a find to save a place from an Instagram or TikTok post. '
+          'Tap ＋ to save a place from an Instagram or TikTok post. '
           '$kSameFindsExplainer',
-      padding: const EdgeInsets.fromLTRB(32, 8, 32, 24),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.xxl,
+        AppSpace.sm,
+        AppSpace.xxl,
+        kSheetFabClearance,
+      ),
       actions: [
         OutlinedButton.icon(
           onPressed: () => showOnboardingSheet(context),

@@ -41,7 +41,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'no such place');
     await tester.pumpAndSettle();
-    expect(find.text('0 of $total places'), findsOneWidget);
+    expect(find.text('0 places of $total', findRichText: true), findsOneWidget);
 
     // With several boards every card starts collapsed, so this one is in
     // view.
@@ -51,7 +51,7 @@ void main() {
 
     expect(selectedTab(tester), 0);
     expect(find.text('Coffee & Quiet · 2'), findsOneWidget);
-    expect(find.text('2 of $total places'), findsOneWidget);
+    expect(find.text('2 places of $total', findRichText: true), findsOneWidget);
   });
 
   testWidgets('the ⋮ menu item does the same; an empty board says so', (
@@ -69,7 +69,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(selectedTab(tester), 0);
     expect(find.text('Tokyo Trip 2026 · $total'), findsOneWidget);
-    expect(find.text('$total of $total places'), findsOneWidget);
+    expect(find.text('$total places', findRichText: true), findsOneWidget);
 
     await BoardStore.instance.createBoard('Empty plans');
     await openBoards(tester);
@@ -105,7 +105,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(selectedTab(tester), 0);
-    expect(find.text('1 of $total places'), findsOneWidget);
+    expect(find.text('1 place of $total', findRichText: true), findsOneWidget);
     expect(camera().zoom, greaterThan(startZoom + 1));
     expect(camera().visibleBounds.contains(solo.location), isTrue);
     expect(camera().center.latitude.isFinite, isTrue);

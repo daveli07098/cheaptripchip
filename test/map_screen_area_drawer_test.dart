@@ -68,7 +68,7 @@ void main() {
   testWidgets('Areas: countries A–Z (unknown last), collapsible levels, '
       'filters by district', (tester) async {
     await _pumpMap(tester);
-    expect(find.text('$total of $total places'), findsOneWidget);
+    expect(find.text('$total places', findRichText: true), findsOneWidget);
 
     await _openDrawerAt(tester, find.text('Unknown area'));
     expect(_inDrawer(find.text('Areas')), findsOneWidget);
@@ -106,7 +106,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Mong Kok, Hong Kong · 2'), findsOneWidget);
-    expect(find.text('2 of $total places'), findsOneWidget);
+    expect(find.text('2 places of $total', findRichText: true), findsOneWidget);
 
     // Reopening keeps the picked city's country open.
     await _openDrawerAt(tester, find.text('Mong Kok'));
@@ -151,7 +151,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(_inDrawer(find.text('Restaurant')));
     await tester.pumpAndSettle();
-    expect(find.text('3 of $total places'), findsOneWidget);
+    expect(find.text('3 places of $total', findRichText: true), findsOneWidget);
 
     // Area: the whole city of Tokyo (under the collapsed unknown country).
     await _openDrawerAt(tester, find.text('Unknown country'));
@@ -161,7 +161,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Restaurant · 3'), findsOneWidget);
     expect(find.text('Tokyo · 6'), findsOneWidget);
-    expect(find.text('1 of $total places'), findsOneWidget);
+    expect(find.text('1 place of $total', findRichText: true), findsOneWidget);
 
     // Clearing the area chip keeps the category.
     await tester.tap(
@@ -175,7 +175,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tokyo · 6'), findsNothing);
     expect(find.text('Restaurant · 3'), findsOneWidget);
-    expect(find.text('3 of $total places'), findsOneWidget);
+    expect(find.text('3 places of $total', findRichText: true), findsOneWidget);
   });
 
   testWidgets('"Unknown area" filters to places without a city', (
@@ -186,6 +186,6 @@ void main() {
     await tester.tap(_inDrawer(find.text('Unknown area')));
     await tester.pumpAndSettle();
     expect(find.text('Unknown area · 1'), findsOneWidget);
-    expect(find.text('1 of $total places'), findsOneWidget);
+    expect(find.text('1 place of $total', findRichText: true), findsOneWidget);
   });
 }

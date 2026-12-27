@@ -94,10 +94,10 @@ void main() {
     await tester.pump();
 
     expect(find.byType(EmptyStateCard), findsOneWidget);
-    expect(find.text('No finds yet'), findsOneWidget);
+    expect(find.text('No places yet'), findsOneWidget);
     expect(find.textContaining(kSameFindsExplainer), findsOneWidget);
-    // The header already has the one "Add a find" button.
-    expect(find.text('Add a find'), findsOneWidget);
+    // The shell's centre ＋ is the add action, not a button in the sheet.
+    expect(find.text('Add a find'), findsNothing);
     expect(find.text('How it works'), findsOneWidget);
   });
 

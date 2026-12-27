@@ -25,5 +25,8 @@ void main() {
 
     // The primary add action is the centre ＋.
     expect(find.byTooltip('Add a place'), findsOneWidget);
+
+    // The search bar is on the map.
+    expect(find.text('Search your places'), findsOneWidget);
   });
 }
