@@ -34,6 +34,7 @@ class AddFindSheet extends StatefulWidget {
     this.initialImage,
     this.extractor,
     this.pickImage,
+    this.onImportList,
   });
 
   final String initialText;
@@ -49,6 +50,10 @@ class AddFindSheet extends StatefulWidget {
   /// Test seams; default to a real [PlaceExtractor] and the gallery picker.
   final PlaceExtractor? extractor;
   final Future<Uint8List?> Function()? pickImage;
+
+  /// Opens the "Import a list" flow (Google My Maps / a shared trip link);
+  /// the sheet shows the option only when this is set.
+  final VoidCallback? onImportList;
 
   @override
   State<AddFindSheet> createState() => _AddFindSheetState();
