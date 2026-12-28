@@ -26,7 +26,7 @@ const _crawlerUserAgent =
 /// APP_TOKEN — reused here so `/api/meta` shares that one auth token.
 const String _proxyBaseUrl = String.fromEnvironment(
   'AI_BASE_URL',
-  defaultValue: 'https://generativelanguage.googleapis.com',
+  defaultValue: '',
 );
 const String _proxyToken = String.fromEnvironment('AI_API_KEY');
 
